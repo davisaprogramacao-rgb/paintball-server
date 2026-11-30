@@ -21,4 +21,4 @@ new_sqlite_classes = ["Room"]
 [[d1_databases]]
 binding = "DB"
 database_name = "paintball"
-database_id = "COLE-AQUI-O-DATABASE-ID"
+database_id = "0d7a6020-8aaa-4ba2-9700-bec3ce9820e8"
