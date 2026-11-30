@@ -98,6 +98,7 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
   <button class="btn" id="bSearch">Procurar Partida</button>
   <button class="btn" id="bRank">🏆 Ranking</button>
   <div id="rooms"></div>
+  <details id="srv" style="display:none"><summary class="note" style="cursor:pointer">⚙ Servidor</summary><input id="srvIn" placeholder="https://paintball.seunome.workers.dev" autocomplete="off" spellcheck="false"><div class="note">Só precisa preencher se você abriu o jogo fora do endereço do servidor.</div></details>
   <div id="netMsg"></div>
   <div class="note">WASD mover · Shift correr · Espaço pular · Mouse ou K atira · Botão direito ou L mira · R recarregar · 1-4 armas · V voz</div>
 </div>
@@ -131,8 +132,11 @@ import * as THREE from 'three';
 /* ================= CONFIG ================= */
 // Se você abrir este arquivo direto do computador (sem passar pelo servidor), preencha com a URL do seu Worker,
 // por exemplo: 'https://paintball.seunome.workers.dev'. Quando o jogo é aberto pelo próprio servidor, deixe vazio.
-const SERVER_URL = '';
-const HTTP_BASE = (SERVER_URL || (location.protocol.startsWith('http') ? location.origin : '')).replace(/\/$/, '');
+const SERVER_URL = 'https://paintball-server.davi-saprogramacao.workers.dev';
+const normServer = (v) => { v = String(v || '').trim(); if (!v) return ''; if (!/^https?:\/\//i.test(v)) v = (/^(localhost|127\.|192\.168\.|10\.)/i.test(v) ? 'http://' : 'https://') + v; try { return new URL(v).origin; } catch (e) { return ''; } };
+const savedServer = () => { try { return localStorage.getItem('pb_server') || ''; } catch (e) { return ''; } };
+const ownOrigin = () => (location.protocol.startsWith('http') ? location.origin : '');
+let HTTP_BASE = normServer(SERVER_URL) || normServer(savedServer()) || ownOrigin();
 const SB_P = Promise.resolve();
 const WIN_ROUNDS = 2, COUNT_T = 3.5, ROUND_T = 120, ARENA = 31;
 const TEAM_COL = [0x2a7bff, 0xff3b30], TEAM_NAME = ['AZUL', 'VERMELHO'];
@@ -519,7 +523,7 @@ const tc = (t, s) => `<b style="color:#${TEAM_COL[t].toString(16).padStart(6, '0
 function newPlayer(id) { return { id, n: 'Jogador', team: 0, j: 0, s: 0, v: 0, m: 2, alive: true, hp: 100, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, w: 2, av: null, tgt: null, ground: true }; }
 
 /* ================= REDE (Cloudflare Workers + Durable Objects) ================= */
-NET.msg = (t) => { $('netMsg').textContent = t || ''; $('lmsg').textContent = t || ''; };
+NET.msg = (t) => { $('netMsg').textContent = t || ''; $('lmsg').textContent = t || ''; if (/servidor/i.test(t || '')) $('srv').open = true; };
 /* Cliente de tempo real: mesma interface que o jogo já usava (canais com presença e mensagens), agora via WebSocket */
 function makeRT(httpBase) {
   const wsBase = httpBase.replace(/^http/, 'ws');
@@ -567,7 +571,7 @@ function makeRT(httpBase) {
 }
 NET.client = () => {
   if (NET.sb) return NET.sb;
-  if (!HTTP_BASE) throw new Error('Abra o jogo pelo endereço do servidor (workers.dev) ou preencha SERVER_URL no arquivo.');
+  if (!HTTP_BASE) throw new Error('Preencha o endereço do servidor em ⚙ Servidor (o link workers.dev do seu projeto).');
   NET.sb = makeRT(HTTP_BASE); return NET.sb;
 };
 NET.reportMatch = async (w) => {
@@ -959,7 +963,7 @@ $('bSearch').onclick = () => NET.search();
 $('bLeave').onclick = () => NET.leave();
 $('bRank').onclick = async () => {
   show('rank'); const box = $('rankList'); box.textContent = 'Carregando…';
-  if (!HTTP_BASE) { box.textContent = 'Abra o jogo pelo endereço do servidor para ver o ranking.'; return; }
+  if (!HTTP_BASE) { box.textContent = 'Preencha o endereço do servidor em ⚙ Servidor (no menu) para ver o ranking.'; return; }
   try {
     const r = await fetch(HTTP_BASE + '/api/leaderboard'), d = await r.json(); box.textContent = '';
     if (!d.players || !d.players.length) { box.textContent = 'Ninguém no ranking ainda. Jogue uma partida!'; return; }
@@ -967,6 +971,14 @@ $('bRank').onclick = async () => {
   } catch (e) { box.textContent = 'Não foi possível carregar o ranking.'; }
 };
 $('bRankClose').onclick = () => hide('rank');
+$('srvIn').value = HTTP_BASE; if (!HTTP_BASE) $('srv').open = true;
+$('srvIn').onchange = () => {
+  const v = normServer($('srvIn').value);
+  try { if (v) localStorage.setItem('pb_server', v); else localStorage.removeItem('pb_server'); } catch (e) {}
+  HTTP_BASE = v || normServer(SERVER_URL) || ownOrigin(); $('srvIn').value = HTTP_BASE;
+  if (NET.lobby) { try { NET.sb.removeChannel(NET.lobby); } catch (e) {} NET.lobby = null; NET.lobbyReady = false; }
+  NET.sb = null; NET.renderRooms(); NET.msg(HTTP_BASE ? 'Servidor salvo.' : '');
+};
 setInterval(() => { if (NET.showList && !NET.searching) NET.renderRooms(); }, 3000);
 addEventListener('pagehide', () => { if (NET.ch) try { NET.ch.untrack(); } catch (e) {} });
 frame();
