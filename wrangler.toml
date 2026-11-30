@@ -1,0 +1,24 @@
+name = "paintball"
+main = "src/index.js"
+compatibility_date = "2025-10-01"
+
+# O jogo (public/index.html) é servido pelo próprio Worker
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# Salas em tempo real
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+# Banco D1 (ranking e histórico)
+# >>> TROQUE o valor abaixo pelo "Database ID" do seu banco D1 <<<
+[[d1_databases]]
+binding = "DB"
+database_name = "paintball"
+database_id = "COLE-AQUI-O-DATABASE-ID"
