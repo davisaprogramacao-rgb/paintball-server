@@ -1,4 +1,4 @@
-name = "paintball-server"
+name = "paintball"
 main = "src/index.js"
 compatibility_date = "2025-10-01"
 
