@@ -13,7 +13,7 @@ o chat de voz (sinalização) e o ranking (banco D1).
    Copie o "Database ID".
 4. No GitHub, abra `wrangler.toml`, clique no lápis, troque `COLE-AQUI-O-DATABASE-ID` pelo ID copiado e salve (Commit).
 5. Na Cloudflare: Workers & Pages → Create → Import a repository (Connect to Git) → escolha o repositório `paintball`.
-   O nome do Worker precisa ser `paintball`. Deixe o comando de build vazio e o de deploy como `npx wrangler deploy`.
+   O nome do Worker precisa ser `paintball-server`. Deixe o comando de build vazio e o de deploy como `npx wrangler deploy`.
 6. Quando terminar, abra o endereço `https://paintball.SEUSUBDOMINIO.workers.dev` e jogue.
    Para jogar com amigos, mande esse endereço. Qualquer alteração futura no GitHub publica sozinha.
 
@@ -28,3 +28,9 @@ o chat de voz (sinalização) e o ranking (banco D1).
 - `public/index.html` — o jogo
 - `wrangler.toml` — configuração (salas + banco + arquivos do jogo)
 - `schema.sql` — tabelas do D1 (o servidor já as cria sozinho; arquivo só de referência)
+
+## Novidades (servidor decide)
+- O servidor (src/match.js) decide tiros, dano, munição, mortes, placar e ranking. O jogo só envia intenções.
+- Modos novos (só 2v2 ou mais, mínimo 2 por time): Nocaute, Infecção, Barra Bandeira.
+- Ranking guarda vitórias, abates, mortes, headshots e capturas de bandeira (colunas novas são criadas sozinhas).
+- Código compartilhado fica em src/shared.js; depois de editar rode `node tools/sync.mjs` (copia para public/index.html).
