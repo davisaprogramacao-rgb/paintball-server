@@ -1,6 +1,6 @@
 // Motor da partida (roda dentro da sala / Durable Object). O SERVIDOR decide: posição válida, tiros,
 // munição, dano, mortes, prisão, bandeiras, placar e ranking. O cliente só envia intenções.
-import { ARENA, WEAPONS, BASE_Z, FLAG_POS, JAIL_POS, genCols, collideCols, rayCols, raySphere } from "./shared.js";
+import { ARENA, GRENADE, stepGrenade, WEAPONS, BASE_Z, FLAG_POS, JAIL_POS, genCols, collideCols, rayCols, raySphere } from "./shared.js";
 
 export const COUNT_T = 3.5, ROUND_T = 120, END_T = 4, CAP_GOAL = 3;
 export const GM = { CLASSIC: 0, KO: 1, INFECT: 2, FLAG: 3 };
@@ -17,7 +17,7 @@ export class Match {
     this.P = new Map();
     for (const r of cfg.roster) this.P.set(r.id, { id: r.id, n: r.n, t0: r.t, t: r.t, j: r.j, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, w: 2, vx: 0, vz: 0, ground: 1, hp: 100, alive: true, jailed: false, ammo: [], relEnd: 0, cd: 0, inv: 0, lastP: 0, grace: 0, lastFix: 0, hist: [], respAt: 0, k: 0, d: 0, hs: 0, cap: 0, out: false, outAt: 0, carry: -1 });
     this.score = [0, 0]; this.round = 0; this.phase = "idle"; this.phaseEnd = 0; this.kills = [0, 0]; this.caps = [0, 0]; this.flag = [null, null]; // flag[t] = id de quem carrega a bandeira do time t (ou null)
-    this.over = false; this.totalKills = [0, 0];
+    this.over = false; this.totalKills = [0, 0]; this.gren = []; this.gid = 0;
   }
 
   /* ---------- ciclo ---------- */
@@ -29,9 +29,9 @@ export class Match {
     return { x: Math.max(-12, Math.min(12, (i - (n - 1) / 2) * 3)), z: p.t === 0 ? -ARENA + 2.2 : ARENA - 2.2, yaw: p.t === 0 ? Math.PI : 0 };
   }
   place(p, s) { p.x = s.x; p.z = s.z; p.y = 0; p.yaw = s.yaw; p.hist.length = 0; p.grace = now() + 700; p.lastP = now(); }
-  fullAmmo(p) { p.ammo = WEAPONS.map((w) => w.mag); p.relEnd = 0; p.cd = 0; }
+  fullAmmo(p) { p.gr = GRENADE.count; p.grCd = 0; p.ammo = WEAPONS.map((w) => w.mag); p.relEnd = 0; p.cd = 0; }
   startRound(r) {
-    this.round = r; this.phase = "count"; this.phaseEnd = now() + COUNT_T * 1000; this.kills = [0, 0]; this.caps = [0, 0]; this.flag = [null, null];
+    this.round = r; this.gren = []; this.phase = "count"; this.phaseEnd = now() + COUNT_T * 1000; this.kills = [0, 0]; this.caps = [0, 0]; this.flag = [null, null];
     const sp = [];
     for (const p of this.P.values()) p.t = p.t0;
     for (const p of this.P.values()) { p.hp = 100; p.alive = !p.out; p.jailed = false; p.inv = 0; p.respAt = 0; this.fullAmmo(p); const s = this.spawn(p); this.place(p, s); sp.push([p.id, p.t, r2(s.x), r2(s.z), r2(s.yaw)]); }
@@ -47,6 +47,7 @@ export class Match {
     if (this.phase === "count") { if (t >= this.phaseEnd) { this.phase = "fight"; this.phaseEnd = t + ROUND_T * 1000; this.io.emit("fg", { t: ROUND_T }); } return; }
     if (this.phase === "end") { if (t >= this.phaseEnd) this.afterEnd(); return; }
     if (this.phase !== "fight") return;
+    this.stepGren(t);
     for (const p of this.P.values()) {
       if (p.relEnd && t >= p.relEnd - 120) { p.ammo[p.w] = WEAPONS[p.w].mag; p.relEnd = 0; }
       if (!p.alive && !p.out && p.respAt && t >= p.respAt) this.respawn(p);
@@ -151,6 +152,28 @@ export class Match {
       const q = h.q; if (q.inv > t) continue; const dm = Math.round(h.d); q.hp = Math.max(0, q.hp - dm);
       this.io.emit("hit", { i: p.id, to: q.id, d: dm, hs: h.hs ? 1 : 0, hp: q.hp });
       if (q.hp <= 0) this.kill(q, p, h.hs);
+    }
+  }
+
+  onGrenade(id, d) {
+    const p = this.P.get(id); if (!p || this.phase !== "fight" || !p.alive || p.jailed || !(p.gr > 0) || !d || !Array.isArray(d.d) || d.d.length < 3 || !d.d.every(fin)) return;
+    const t = now(); if (t < p.grCd) return; const l = Math.hypot(d.d[0], d.d[1], d.d[2]); if (l < .01) return;
+    p.gr--; p.grCd = t + GRENADE.cd * 1000;
+    const g = { k: ++this.gid, owner: p.id, t0: t, x: p.x + d.d[0] / l * .5, y: p.y + (p.cr ? 1.05 : 1.6), z: p.z + d.d[2] / l * .5, vx: d.d[0] / l * GRENADE.speed, vy: d.d[1] / l * GRENADE.speed + 3, vz: d.d[2] / l * GRENADE.speed };
+    this.gren.push(g); this.io.emit("gr", { k: g.k, i: p.id, o: [r2(g.x), r2(g.y), r2(g.z)], v: [r2(g.vx), r2(g.vy), r2(g.vz)] });
+  }
+  stepGren(t) {
+    for (let i = this.gren.length - 1; i >= 0; i--) {
+      const g = this.gren[i]; stepGrenade(g, .05, this.cols); if (t - g.t0 < GRENADE.fuse * 1000) continue;
+      this.gren.splice(i, 1); this.io.emit("gx", { k: g.k, x: r2(g.x), y: r2(g.y), z: r2(g.z) });
+      const ow = this.P.get(g.owner), c = { x: g.x, y: g.y + .3, z: g.z };
+      for (const q of [...this.P.values()]) {
+        if (!q.alive || q.jailed || q.gone || !ow || q.t === ow.t || q.inv > t) continue;
+        const tx = q.x - c.x, ty = q.y + 1.0 - c.y, tz = q.z - c.z, dist = Math.hypot(tx, ty, tz); if (dist > GRENADE.radius) continue;
+        const wl = rayCols(this.cols, c, { x: tx / dist, y: ty / dist, z: tz / dist }, dist); if (wl && wl.t < dist - .4) continue;
+        const dm = Math.round(GRENADE.dmg * (1 - .7 * dist / GRENADE.radius)); q.hp = Math.max(0, q.hp - dm);
+        this.io.emit("hit", { i: ow.id, to: q.id, d: dm, hs: 0, hp: q.hp }); if (q.hp <= 0) this.kill(q, ow, false);
+      }
     }
   }
 
