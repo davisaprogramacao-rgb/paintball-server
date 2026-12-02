@@ -99,7 +99,7 @@ export class Match {
   back(id) { const p = this.P.get(id); if (p && !p.gone) { p.out = false; } }
 
   onPos(id, a) {
-    const p = this.P.get(id); if (!p || p.gone || this.phase === "idle" || !Array.isArray(a) || a.length < 8 || !a.every(fin)) return;
+    const p = this.P.get(id); if (!p || p.gone || this.phase === "idle" || !Array.isArray(a) || a.length < 8 || !a.slice(0, 11).every(fin)) return;
     const t = now(); p.yaw = a[3]; p.pitch = Math.max(-1.6, Math.min(1.6, a[4]));
     if (!p.alive || p.jailed || t < p.grace) { this.relay(p); return; }
     const x = a[0], y = a[1], z = a[2], L = ARENA;
@@ -107,11 +107,11 @@ export class Match {
     const [cx, cz] = collideCols(this.cols, x, z, y, .4);
     const bad = Math.abs(x) > L || Math.abs(z) > L || y < -.2 || y > 3.2 || Math.hypot(x - p.x, z - p.z) > maxd || Math.hypot(cx - x, cz - z) > .55 || (this.phase !== "fight" && Math.hypot(x - p.x, z - p.z) > .6);
     if (bad) { if (t - p.lastFix > 250) { p.lastFix = t; this.io.emit("fix", { x: r2(p.x), y: r2(p.y), z: r2(p.z) }, p.id); } return; }
-    p.x = x; p.y = y; p.z = z; p.lastP = t; p.w = a[5] | 0; p.vx = a[6]; p.vz = a[7]; p.ground = a[9] ? 1 : 0;
+    p.x = x; p.y = y; p.z = z; p.lastP = t; p.w = a[5] | 0; p.vx = a[6]; p.vz = a[7]; p.ground = a[9] ? 1 : 0; p.cr = a[11] === 1 ? 1 : 0;
     p.hist.push({ t, x, y, z }); while (p.hist.length && t - p.hist[0].t > HIST_MS * 2) p.hist.shift();
     this.relay(p);
   }
-  relay(p) { this.io.emit("p", { i: p.id, a: [r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.pitch), p.w, r2(p.vx), r2(p.vz), p.alive ? 1 : 0, p.ground, this.round] }, null, p.id); }
+  relay(p) { this.io.emit("p", { i: p.id, a: [r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.pitch), p.w, r2(p.vx), r2(p.vz), p.alive ? 1 : 0, p.ground, this.round, p.cr ? 1 : 0] }, null, p.id); }
 
   onWeapon(id, w) { const p = this.P.get(id); if (!p || !(w >= 0 && w < WEAPONS.length)) return; if (p.w !== (w | 0)) { p.w = w | 0; p.relEnd = 0; } }
   onReload(id) { const p = this.P.get(id); if (!p || !p.alive || p.jailed || p.relEnd) return; const W = WEAPONS[p.w]; if (p.ammo[p.w] >= W.mag) return; p.relEnd = now() + W.rel * 1000; }
@@ -136,8 +136,8 @@ export class Match {
       for (const q of victims) {
         // compensação de lag: testa as posições dos últimos ~450 ms
         const samples = [{ x: q.x, y: q.y, z: q.z }]; for (const h of q.hist) if (tN - h.t <= HIST_MS) samples.push(h);
-        for (const s of samples) {
-          const th = raySphere(o, D, { x: s.x, y: s.y + 1.64, z: s.z }, .3), tb = raySphere(o, D, { x: s.x, y: s.y + 1.0, z: s.z }, .55);
+        const k = q.cr ? .72 : 1; for (const s of samples) {
+          const th = raySphere(o, D, { x: s.x, y: s.y + 1.64 * k, z: s.z }, .3), tb = raySphere(o, D, { x: s.x, y: s.y + 1.0 * k, z: s.z }, .55);
           if (th > 0 && th < tt) { tt = th; tgt = q; hs = true; } else if (tb > 0 && tb < tt && !(tgt === q && hs)) { tt = tb; tgt = q; hs = false; }
         }
       }
