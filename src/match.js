@@ -17,7 +17,7 @@ export class Match {
     this.P = new Map();
     for (const r of cfg.roster) this.P.set(r.id, { id: r.id, n: r.n, t0: r.t, t: r.t, j: r.j, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, w: 2, vx: 0, vz: 0, ground: 1, hp: 100, alive: true, jailed: false, ammo: [], relEnd: 0, cd: 0, inv: 0, lastP: 0, grace: 0, lastFix: 0, hist: [], respAt: 0, k: 0, d: 0, hs: 0, cap: 0, out: false, outAt: 0, carry: -1 });
     this.score = [0, 0]; this.round = 0; this.phase = "idle"; this.phaseEnd = 0; this.kills = [0, 0]; this.caps = [0, 0]; this.flag = [null, null]; // flag[t] = id de quem carrega a bandeira do time t (ou null)
-    this.over = false; this.totalKills = [0, 0]; this.gren = []; this.gid = 0;
+    this.over = false; this.totalKills = [0, 0]; this.totalCaps = [0, 0]; this.gren = []; this.gid = 0;
   }
 
   /* ---------- ciclo ---------- */
@@ -74,7 +74,7 @@ export class Match {
     else if (g === GM.INFECT) { const a = this.count((p) => p.t === 0), b = this.count((p) => p.t === 1); if (!a || !b) w = a ? 0 : b ? 1 : -1; else if (timeout) w = a > b ? 0 : b > a ? 1 : -1; }
     else if (g === GM.FLAG) {
       const C = this.caps; if (C[0] >= CAP_GOAL || C[1] >= CAP_GOAL) w = C[0] > C[1] ? 0 : C[1] > C[0] ? 1 : -1;
-      else { for (const t of [0, 1]) { const mem = [...this.P.values()].filter((p) => p.t0 === t && !p.gone); if (mem.length && mem.every((p) => p.jailed)) w = 1 - t; } if (w === -2 && timeout) w = C[0] > C[1] ? 0 : C[1] > C[0] ? 1 : -1; }
+      else if (timeout) w = C[0] > C[1] ? 0 : C[1] > C[0] ? 1 : -1;
     }
     if (w !== -2) this.endRound(w);
   }
@@ -84,7 +84,7 @@ export class Match {
   afterEnd() {
     const need = Math.ceil(this.rounds / 2), [a, b] = this.score;
     if (Math.max(a, b) >= need || (this.round >= this.rounds && a !== b)) return this.endMatch(a > b ? 0 : 1);
-    if (this.round >= this.rounds + 3) return this.endMatch(a > b ? 0 : b > a ? 1 : (this.totalKills[0] >= this.totalKills[1] ? 0 : 1));
+    if (this.round >= this.rounds + 3) return this.endMatch(a > b ? 0 : b > a ? 1 : (this.gm === GM.FLAG ? this.totalCaps[0] >= this.totalCaps[1] : this.totalKills[0] >= this.totalKills[1]) ? 0 : 1));
     this.startRound(this.round + 1);
   }
   endMatch(w) {
@@ -184,7 +184,7 @@ export class Match {
     if (v.carry >= 0) { this.flag[v.carry] = null; v.carry = -1; if (g === GM.FLAG) this.sendFlags(); }
     if (g === GM.CLASSIC) v.respAt = t + 4000;
     else if (g === GM.INFECT) { v.t = 1 - v.t; v.respAt = t + 3000; this.io.emit("tm", { i: v.id, t: v.t }); }
-    else if (g === GM.FLAG) this.jail(v);
+    else if (g === GM.FLAG) v.respAt = t + 3000;
   }
   jail(v) {
     const jp = JAIL_POS[v.t], idx = [...this.P.values()].filter((q) => q.jailed && q.t === v.t).length, a = idx * 1.7;
@@ -199,13 +199,8 @@ export class Match {
         for (const p of all) if (p.t === 1 - f && p.alive && !p.jailed && !p.out && p.carry < 0 && Math.hypot(p.x - fp[0], p.z - fp[1]) < 1.9) { this.flag[f] = p.id; p.carry = f; this.sendFlags(); this.io.emit("ev", { k: "take", i: p.id }); break; }
       } else {
         const p = this.P.get(this.flag[f]); if (!p || !p.alive || p.jailed || p.out) { if (p) p.carry = -1; this.flag[f] = null; this.sendFlags(); continue; }
-        const hp = FLAG_POS[p.t]; if (Math.hypot(p.x - hp[0], p.z - hp[1]) < 3) { this.caps[p.t]++; p.cap++; p.carry = -1; this.flag[f] = null; this.sendFlags(); this.io.emit("ev", { k: "cap", i: p.id, t: p.t }); }
+        const hp = FLAG_POS[p.t]; if (Math.hypot(p.x - hp[0], p.z - hp[1]) < 3) { this.caps[p.t]++; this.totalCaps[p.t]++; p.cap++; p.carry = -1; this.flag[f] = null; this.sendFlags(); this.io.emit("ev", { k: "cap", i: p.id, t: p.t }); }
       }
-    }
-    for (const t of [0, 1]) {
-      const jp = JAIL_POS[t], pr = all.filter((p) => p.jailed && p.t === t); if (!pr.length) continue;
-      const res = all.find((p) => p.t === t && p.alive && !p.jailed && !p.out && Math.hypot(p.x - jp[0], p.z - jp[1]) < 2.8);
-      if (res) { for (const p of pr) this.respawn(p); this.io.emit("ev", { k: "free", i: res.id, n: pr.length }); }
     }
   }
 }
