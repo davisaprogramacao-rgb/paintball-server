@@ -146,7 +146,7 @@ const BASE_Z = ARENA - 2.6;
 const FLAG_POS = [[0, -BASE_Z], [0, BASE_Z]];       // bandeira do time t fica na base do time t
 const JAIL_POS = [[-17, BASE_Z], [17, -BASE_Z]];    // prisioneiros do time t ficam na base inimiga
 const WEAPONS = [
-  { id: 'sniper', n: 'PAINT SNIPER',  dmg: 100, rate: 1.4,  mag: 5,  rel: 2.6, spread: 0,     pel: 1, zoom: 22, range: 300, hs: 1 },
+  { id: 'sniper', n: 'PAINT SNIPER',  dmg: 80, rate: 1.4,  mag: 5,  rel: 2.6, spread: 0,     pel: 1, zoom: 22, range: 300, hs: 1 },
   { id: 'smg',    n: 'PAINT SMG',     dmg: 11,  rate: 0.07, mag: 45, rel: 1.9, spread: 0.045, pel: 1, zoom: 62, range: 90,  hs: 1.5 },
   { id: 'rifle',  n: 'PAINT RIFLE',   dmg: 26,  rate: 0.16, mag: 25, rel: 2.0, spread: 0.014, pel: 1, zoom: 55, range: 160, hs: 1.6 },
   { id: 'shotgun',n: 'PAINT SHOTGUN', dmg: 12,  rate: 0.85, mag: 6,  rel: 2.4, spread: 0.075, pel: 9, zoom: 70, range: 30,  hs: 1.3 },
@@ -767,10 +767,7 @@ function buildModeProps() {
     const cg = new THREE.PlaneGeometry(1.2, .75); cg.translate(.6, 0, 0); const cl = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: col, side: THREE.DoubleSide, emissive: col, emissiveIntensity: .5, roughness: .7 })); cl.position.y = 2.75; g.add(cl); g.userData.cloth = cl;
     const fp = FLAG_POS[t]; g.position.set(fp[0], 0, fp[1]); MAP.grp.add(g); FL.m[t] = g;
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.9, 32), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .55, side: THREE.DoubleSide, ...pm })); ring.rotation.x = -Math.PI / 2; ring.position.set(fp[0], .04, fp[1]); MAP.grp.add(ring);
-    const jp = JAIL_POS[t], cage = new THREE.Group(); cage.position.set(jp[0], 0, jp[1]); const bm = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: .35, roughness: .6 });
-    for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, b = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 2.6, 5), bm); b.position.set(Math.cos(a) * 2.3, 1.3, Math.sin(a) * 2.3); cage.add(b); }
-    const top = new THREE.Mesh(new THREE.TorusGeometry(2.3, .06, 5, 24), bm); top.rotation.x = Math.PI / 2; top.position.y = 2.6; cage.add(top);
-    const fl = new THREE.Mesh(new THREE.CircleGeometry(2.3, 24), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .3, ...pm })); fl.rotation.x = -Math.PI / 2; fl.position.y = .04; cage.add(fl); MAP.grp.add(cage);
+
   }
 }
 function updateFlagViz() {
@@ -872,7 +869,7 @@ function rxHit(m) {
 function rxDead(m) { markDead(m.i, m.by, m.hs); if (Array.isArray(m.kl)) G.kills = [m.kl[0] | 0, m.kl[1] | 0]; }
 function markDead(id, by, hs) {
   const p = NET.players.get(id), k = NET.players.get(by); if (!p) return; p.alive = false; p.deadT = 0;
-  if (id === NET.id) { ME.alive = false; ME.hp = 0; ME.respT = G.gm === 2 ? 3 : G.gm === 0 ? 4 : 0; G.spec = null; ME.aimOn = false; G.mouse = false; screenSplat(1 - NET.team, 5); }
+  if (id === NET.id) { ME.alive = false; ME.hp = 0; ME.respT = G.gm === 2 || G.gm === 3 ? 3 : G.gm === 0 ? 4 : 0; G.spec = null; ME.aimOn = false; G.mouse = false; screenSplat(1 - NET.team, 5); }
   feed(`${k ? tc(k.team, k.n) : '?'} 🎯${hs ? ' 💀' : ''} ${tc(p.team, p.n)}`);
 }
 function respawnMe(m) {
