@@ -940,17 +940,17 @@ function tickGame(dt) {
     const k = G.keys; let fw = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), st = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
     if (IS_TOUCH && (Math.abs(TOUCH.jx) > .08 || Math.abs(TOUCH.jy) > .08)) { fw = -TOUCH.jy; st = TOUCH.jx; }
     const want = fw || st, frozen = G.phase === 'count' || G.phase === 'end' || ME.jailed, run = (k.ShiftLeft || TOUCH.sprint) && fw > .3;
-    const spd = (run ? 7 : 5) * (ME.aimOn ? .55 : 1) * (G.phase === 'end' ? 0 : 1);
+    ME.crouch = !!k.KeyC && !ME.jailed; const spd = (run && !ME.crouch ? 7 : 5) * (ME.crouch ? .5 : 1) * (ME.aimOn ? .55 : 1) * (G.phase === 'end' ? 0 : 1);
     let ax = 0, az = 0; if (want && !frozen) { const l = Math.hypot(fw, st), f = fw / l, s2 = st / l, sy = Math.sin(ME.yaw), cy = Math.cos(ME.yaw); ax = (-sy * f + cy * s2) * spd; az = (-cy * f - sy * s2) * spd; }
     const kk = 1 - Math.exp(-14 * dt); ME.vx += (ax - ME.vx) * kk; ME.vz += (az - ME.vz) * kk;
-    if ((k.Space || TOUCH.jump) && ME.ground && !frozen) { ME.vy = 5.8; ME.ground = false; } TOUCH.jump = false; ME.vy -= 17 * dt; ME.y += ME.vy * dt; if (ME.y <= 0) { ME.y = 0; ME.vy = 0; ME.ground = true; }
+    if ((k.Space || TOUCH.jump) && ME.ground && !frozen && !ME.crouch) { ME.vy = 5.8; ME.ground = false; } TOUCH.jump = false; ME.vy -= 17 * dt; ME.y += ME.vy * dt; if (ME.y <= 0) { ME.y = 0; ME.vy = 0; ME.ground = true; }
     let [nx, nz] = collide(ME.x + ME.vx * dt, ME.z + ME.vz * dt, ME.y); ME.x = nx; ME.z = nz;
     ME.cd -= dt; if (ME.reloading > 0) { ME.reloading -= dt; if (ME.reloading <= 0) { ME.ammo[ME.w] = WEAPONS[ME.w].mag; updateHud(); } }
     if (G.mouse && ME.cd <= 0 && ME.reloading <= 0 && ME.ammo[ME.w] > 0 && can && G.locked && !ME.jailed) fire();
     ME.kick = Math.max(0, ME.kick - dt * 6);
     const W = WEAPONS[ME.w], tf = ME.aimOn ? (ME.w === 0 && ME.zoom2 ? 11 : W.zoom) : (run ? 80 : 75); camera.fov = lerp(camera.fov, tf, 1 - Math.exp(-14 * dt)); camera.updateProjectionMatrix();
     const scope = ME.aimOn && ME.w === 0; $('scope').style.display = scope ? 'block' : 'none'; vm.visible = !scope; $('cross').style.display = scope ? 'none' : 'block';
-    camera.position.set(ME.x, ME.y + 1.65 + Math.sin(T * 11) * .02 * Math.min(1, Math.hypot(ME.vx, ME.vz) / 4), ME.z); camera.rotation.order = 'YXZ'; const ssy = scope ? (Math.sin(T * 1.3) * .0012 + Math.sin(T * 3.1) * .0005) * (ME.zoom2 ? .6 : 1) : 0, ssp = scope ? Math.sin(T * 1.7 + 1) * .0014 * (ME.zoom2 ? .6 : 1) : 0; camera.rotation.set(ME.pitch + ME.kick * .02 + ssp, ME.yaw + ssy, 0);
+    ME.ch = lerp(ME.ch || 1.65, ME.crouch ? 1.05 : 1.65, 1 - Math.exp(-16 * dt)); camera.position.set(ME.x, ME.y + ME.ch + Math.sin(T * 11) * .02 * Math.min(1, Math.hypot(ME.vx, ME.vz) / 4), ME.z); camera.rotation.order = 'YXZ'; const ssy = scope ? (Math.sin(T * 1.3) * .0012 + Math.sin(T * 3.1) * .0005) * (ME.zoom2 ? .6 : 1) : 0, ssp = scope ? Math.sin(T * 1.7 + 1) * .0014 * (ME.zoom2 ? .6 : 1) : 0; camera.rotation.set(ME.pitch + ME.kick * .02 + ssp, ME.yaw + ssy, 0);
     vm.position.set(ME.aimOn && ME.w !== 0 ? 0 : .22, ME.aimOn && ME.w !== 0 ? -.14 : -.2, -.38 + ME.kick * .08); vm.rotation.x = ME.kick * .1 + (ME.reloading > 0 ? .6 : 0);
     ME.stateSend = true; $('spec').textContent = ME.jailed ? 'PRESO! Espere um colega te libertar' : '';
   } else {
@@ -962,12 +962,12 @@ function tickGame(dt) {
     G.mouse = false;
     if (G.phase === 'fight' || G.phase === 'count') { ME.respT -= dt; $('spec').textContent += G.gm === 1 ? ' · ELIMINADO' : ` · volta em ${Math.max(0, Math.ceil(ME.respT))}s`; }
   }
-  sendAcc += dt; if (sendAcc > .066) { sendAcc = 0; NET.send('p', { i: NET.id, a: [r2(ME.x), r2(ME.y), r2(ME.z), r2(ME.yaw), r2(ME.pitch), ME.w, r2(ME.vx), r2(ME.vz), ME.alive ? 1 : 0, ME.ground ? 1 : 0, G.round] }); }
+  sendAcc += dt; if (sendAcc > .066) { sendAcc = 0; NET.send('p', { i: NET.id, a: [r2(ME.x), r2(ME.y), r2(ME.z), r2(ME.yaw), r2(ME.pitch), ME.w, r2(ME.vx), r2(ME.vz), ME.alive ? 1 : 0, ME.ground ? 1 : 0, G.round, ME.alive && ME.crouch ? 1 : 0] }); }
   for (const p of NET.players.values()) {
     if (p.id === NET.id) continue; if (!p.av && p.tgt) { p.av = new Avatar(p.team, p.n, p.w, p.id); p.avTeam = p.team; root.add(p.av.o); }
     if (!p.av) continue;
     if (p.tgt) { const t = p.tgt, k2 = 1 - Math.exp(-14 * dt); p.x += (t[0] - p.x) * k2; p.y += (t[1] - p.y) * k2; p.z += (t[2] - p.z) * k2; p.yaw += angDiff(p.yaw, t[3]) * k2; p.pitch = t[4]; p.vx = t[6]; p.vz = t[7]; p.w = t[5]; }
-    if (!p.alive) p.deadT = (p.deadT || 0) + dt; p.av.update(dt, p); p.av.o.visible = p.alive || p.deadT < 1;
+    if (!p.alive) p.deadT = (p.deadT || 0) + dt; p.av.update(dt, p); p.av.o.scale.y = lerp(p.av.o.scale.y, p.cr ? .72 : 1, 1 - Math.exp(-14 * dt)); p.av.o.visible = p.alive || p.deadT < 1;
   }
   const mp = ME.alive ? null : null; if (G.phase === 'fight' || G.phase === 'count') updateHudLite();
 }
@@ -979,7 +979,7 @@ function modeInfo() {
   return `🎯 ${G.kills[0]}-${G.kills[1]} (meta ${killGoal()})`;
 }
 function updateHudLite() { const h = $('hpn'); if (h.textContent !== String(Math.max(0, Math.round(ME.hp)))) updateHud(); if (ME.reloading > 0 || $('ammo').textContent === '⟳') updateHud(); }
-function rxPlayer(m) { const p = NET.players.get(m.i); if (!p || !Array.isArray(m.a) || m.a.length < 11 || !m.a.every(Number.isFinite)) return; const a = m.a; if (Math.abs(a[0]) > 100 || Math.abs(a[2]) > 100) return; if (!p.tgt) { p.x = a[0]; p.y = a[1]; p.z = a[2]; p.yaw = a[3]; } p.tgt = a; if (a[10] === G.round) { if (a[8] === 0 && p.alive && (G.phase === 'fight')) { /* morte confirmada via 'dead' */ } } }
+function rxPlayer(m) { const p = NET.players.get(m.i); if (!p || !Array.isArray(m.a) || m.a.length < 11 || !m.a.every(Number.isFinite)) return; const a = m.a; if (Math.abs(a[0]) > 100 || Math.abs(a[2]) > 100) return; if (!p.tgt) { p.x = a[0]; p.y = a[1]; p.z = a[2]; p.yaw = a[3]; } p.tgt = a; p.cr = a[11] === 1; if (a[10] === G.round) { if (a[8] === 0 && p.alive && (G.phase === 'fight')) { /* morte confirmada via 'dead' */ } } }
 
 /* ================= CHAT DE VOZ (WebRTC P2P, sinalização via servidor) ================= */
 const VOICE = {
