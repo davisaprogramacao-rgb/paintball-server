@@ -84,7 +84,7 @@ export class Match {
   afterEnd() {
     const need = Math.ceil(this.rounds / 2), [a, b] = this.score;
     if (Math.max(a, b) >= need || (this.round >= this.rounds && a !== b)) return this.endMatch(a > b ? 0 : 1);
-    if (this.round >= this.rounds + 3) return this.endMatch(a > b ? 0 : b > a ? 1 : (this.gm === GM.FLAG ? this.totalCaps[0] >= this.totalCaps[1] : this.totalKills[0] >= this.totalKills[1]) ? 0 : 1));
+    if (this.round >= this.rounds + 3) return this.endMatch(a > b ? 0 : b > a ? 1 : ((this.gm === GM.FLAG ? this.totalCaps[0] >= this.totalCaps[1] : this.totalKills[0] >= this.totalKills[1]) ? 0 : 1));
     this.startRound(this.round + 1);
   }
   endMatch(w) {
