@@ -7,7 +7,7 @@ export const BASE_Z = ARENA - 2.6;
 export const FLAG_POS = [[0, -BASE_Z], [0, BASE_Z]];       // bandeira do time t fica na base do time t
 export const JAIL_POS = [[-17, BASE_Z], [17, -BASE_Z]];    // prisioneiros do time t ficam na base inimiga
 export const WEAPONS = [
-  { id: 'sniper', n: 'PAINT SNIPER',  dmg: 100, rate: 1.4,  mag: 5,  rel: 2.6, spread: 0,     pel: 1, zoom: 22, range: 300, hs: 1 },
+  { id: 'sniper', n: 'PAINT SNIPER',  dmg: 80, rate: 1.4,  mag: 5,  rel: 2.6, spread: 0,     pel: 1, zoom: 22, range: 300, hs: 1 },
   { id: 'smg',    n: 'PAINT SMG',     dmg: 11,  rate: 0.07, mag: 45, rel: 1.9, spread: 0.045, pel: 1, zoom: 62, range: 90,  hs: 1.5 },
   { id: 'rifle',  n: 'PAINT RIFLE',   dmg: 26,  rate: 0.16, mag: 25, rel: 2.0, spread: 0.014, pel: 1, zoom: 55, range: 160, hs: 1.6 },
   { id: 'shotgun',n: 'PAINT SHOTGUN', dmg: 12,  rate: 0.85, mag: 6,  rel: 2.4, spread: 0.075, pel: 9, zoom: 70, range: 30,  hs: 1.3 },
