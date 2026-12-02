@@ -118,11 +118,11 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
   <div id="voicebtn"></div><div id="cross"></div><div id="hit"></div>
   <div id="feed"></div><div id="banner"></div><div id="toast"></div><div id="spec"></div>
   <div id="hp"><div id="hpn">100</div><div id="hpbar"><div id="hpfill"></div></div></div>
-  <div id="wep"><div id="ammo"></div><div id="wname"></div><div id="wlist"></div></div>
+  <div id="wep"><div id="ammo"></div><div id="wname"></div><div id="gren" style="font-size:14px;margin-top:3px;opacity:.9"></div><div id="wlist"></div></div>
 </div>
 
 <div id="touch"><div id="tlook"></div><div id="joy"><div id="knob"></div></div>
-  <button class="tb" id="tFire">FOGO</button><button class="tb" id="tAim">MIRA</button><button class="tb" id="tJump">PULAR</button><button class="tb" id="tRel">⟳</button><button class="tb" id="tWep">ARMA</button><button class="tb" id="tSpr">CORRER</button><button class="tb" id="tVoice">🎤</button><button class="tb" id="tPause">☰</button></div>
+  <button class="tb" id="tFire">FOGO</button><button class="tb" id="tAim">MIRA</button><button class="tb" id="tJump">PULAR</button><button class="tb" id="tRel">⟳</button><button class="tb" id="tGr">💣</button><button class="tb" id="tWep">ARMA</button><button class="tb" id="tSpr">CORRER</button><button class="tb" id="tVoice">🎤</button><button class="tb" id="tPause">☰</button></div>
 <div id="rank" class="layer center" style="z-index:25;background:rgba(5,5,20,.94)"><h1 class="t" style="font-size:44px">RANKING</h1><div id="rankList" style="width:min(480px,92vw);max-height:60vh;overflow:auto;margin:12px"></div><button class="btn" id="bRankClose">Fechar</button></div>
 <div id="pause" class="layer center"><h1 class="t" style="font-size:48px">PAUSA</h1><div class="note" style="margin:8px">O jogo continua rolando online.</div><button class="btn" id="bResume">Continuar</button><button class="btn" id="bQuit">Sair da Partida</button></div>
 <div id="over" class="layer center"><h2 id="overT"></h2><div id="overS" style="margin-bottom:18px;font-size:22px"></div><div id="overStats" style="margin-bottom:14px;font-size:15px;max-width:92vw"></div><button class="btn" id="bBack">Voltar à Sala</button></div>
@@ -219,6 +219,16 @@ function rayCols(cols, o, d, tmax) {
 
 /* Raio contra esfera (centro c, raio r). Devolve distância ou -1 */
 function raySphere(o, d, c, r) { const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z, b = ox * d.x + oy * d.y + oz * d.z, cc = ox * ox + oy * oy + oz * oz - r * r, disc = b * b - cc; if (disc < 0) return -1; const t = -b - Math.sqrt(disc); return t > 0 ? t : -1; }
+
+/* Granada de tinta: física simples (igual no servidor e no jogo) */
+const GRENADE = { fuse: 1.9, radius: 5.5, dmg: 90, speed: 15, count: 2, cd: 0.8 };
+function stepGrenade(g, dt, cols) {
+  g.vy -= 18 * dt; let nx = g.x + g.vx * dt, nz = g.z + g.vz * dt; g.y += g.vy * dt;
+  const [cx, cz] = collideCols(cols, nx, nz, g.y, .16);
+  if (Math.abs(cx - nx) > 1e-6 || Math.abs(cz - nz) > 1e-6) { g.vx *= -.4; g.vz *= -.4; }
+  g.x = cx; g.z = cz;
+  if (g.y < .16) { g.y = .16; if (g.vy < -1.2) g.vy = -g.vy * .4; else g.vy = 0; g.vx *= .8; g.vz *= .8; }
+}
 /*@@SHARED-END*/
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, TAU = Math.PI * 2;
@@ -693,7 +703,7 @@ NET.enter = async (code) => {
   const ch = NET.ch = NET.sb.channel('pb:' + code, { config: { broadcast: { self: false }, presence: { key: NET.id } } });
   ch.on('presence', { event: 'sync' }, () => NET.onPresence());
   const on = (ev, fn) => ch.on('broadcast', { event: ev }, ({ payload }) => { if (NET.on && payload && typeof payload === 'object') { try { fn(payload); } catch (e) { console.warn(ev, e); } } });
-  on('vs', m => VOICE.rx(m)); on('p', rxPlayer); on('shot', rxShot); on('hit', rxHit); on('dead', rxDead); on('resp', rxResp); on('start', rxStart); on('end', rxEnd); on('rd', rxRound); on('fg', rxFg); on('over', rxOver); on('jail', rxJail); on('tm', rxTeam); on('fl', rxFlag); on('ev', rxEv); on('fix', rxFix); on('err', m => toast(String(m.m || '').slice(0, 120), 3500)); on('cfg', m => { });
+  on('vs', m => VOICE.rx(m)); on('p', rxPlayer); on('shot', rxShot); on('gr', rxGr); on('gx', rxGx); on('hit', rxHit); on('dead', rxDead); on('resp', rxResp); on('start', rxStart); on('end', rxEnd); on('rd', rxRound); on('fg', rxFg); on('over', rxOver); on('jail', rxJail); on('tm', rxTeam); on('fl', rxFlag); on('ev', rxEv); on('fix', rxFix); on('err', m => toast(String(m.m || '').slice(0, 120), 3500)); on('cfg', m => { });
   ch.subscribe(st => { if (!NET.on || ch !== NET.ch) return; if (st === 'SUBSCRIBED') { NET.ready = true; NET.track(); showLobby(); } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { NET.msg('Não foi possível conectar ao servidor (sala cheia ou sem internet).'); if (!NET.ready) NET.leave(); NET.diagnose().then(t => { if (!NET.on) NET.msg(t); }); } });
   NET.openLobby(); hide('menu'); show('lobby'); showLobby();
 };
@@ -778,7 +788,7 @@ function rxRound(m) {
   hide('over'); $('banner').textContent = ''; $('paint').textContent = ''; ME.respT = 0; ME.jailed = false;
   for (const p of NET.players.values()) { const a = sp.get(p.id); if (a) { p.team = a[1] | 0; p.x = a[2]; p.z = a[3]; p.yaw = a[4]; p.y = 0; } p.alive = true; p.jailed = false; p.hp = 100; p.deadT = 0; p.tgt = null; if (p.av) { if (p.avTeam !== p.team) { p.av.dispose(); p.av = null; } else { p.av.first = true; p.av.dead = 0; p.av.clearPaint(); } } }
   const me = NET.players.get(NET.id), a = sp.get(NET.id); if (a) { NET.team = a[1] | 0; if (me) me.team = NET.team; ME.x = a[2]; ME.z = a[3]; ME.yaw = a[4]; }
-  Object.assign(ME, { y: 0, vx: 0, vz: 0, vy: 0, pitch: 0, hp: 100, alive: true, reloading: 0, cd: 0 }); ME.ammo = WEAPONS.map(w => w.mag); G.spec = null;
+  Object.assign(ME, { y: 0, vx: 0, vz: 0, vy: 0, pitch: 0, hp: 100, alive: true, reloading: 0, cd: 0 }); ME.ammo = WEAPONS.map(w => w.mag); ME.gr = GRENADE.count; G.spec = null; clearGrens();
   mySetGun(ME.w); $('spec').textContent = ''; updateHud(); AUD.click(); NET.track();
 }
 function rxFg(m) { if (!NET.started) return; G.phase = 'fight'; G.phaseT = Number(m.t) || ROUND_T; $('banner').textContent = ''; }
@@ -820,6 +830,28 @@ function fire() {
   }
   if (ME.ammo[ME.w] <= 0) startReload(); updateHud();
 }
+const grens = [], booms = [], grenG = new THREE.SphereGeometry(.14, 10, 8);
+function throwGrenade() {
+  if (!NET.started || G.phase !== 'fight' || ME.jailed || !(ME.gr > 0) || (ME.grCd || 0) > T) return; ME.gr--; ME.grCd = T + GRENADE.cd; camera.getWorldDirection(_d);
+  const q4 = (v) => Math.round(v * 1e4) / 1e4; NET.send('g', { d: [q4(_d.x), q4(_d.y), q4(_d.z)] }); updateHud();
+}
+function clearGrens() { for (const g of grens) scene.remove(g.m); grens.length = 0; }
+function rxGr(m) {
+  if (!NET.started || !MAP || !Array.isArray(m.o) || !Array.isArray(m.v)) return; const p = NET.players.get(m.i), team = p ? p.team : 0;
+  const mesh = new THREE.Mesh(grenG, new THREE.MeshStandardMaterial({ color: TEAM_COL[team], emissive: TEAM_COL[team], emissiveIntensity: .6, roughness: .4 })); scene.add(mesh);
+  grens.push({ k: m.k, m: mesh, team, x: m.o[0], y: m.o[1], z: m.o[2], vx: m.v[0], vy: m.v[1], vz: m.v[2] }); AUD.click();
+}
+function rxGx(m) {
+  const i = grens.findIndex(g => g.k === m.k), team = i >= 0 ? grens[i].team : 0; if (i >= 0) { scene.remove(grens[i].m); grens.splice(i, 1); }
+  for (let n = 0; n < 16; n++) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * GRENADE.radius * .8; addSplat(team, m.x + Math.cos(a) * r, .02, m.z + Math.sin(a) * r, 0, 1, 0); }
+  burst(team, m.x, m.y + .2, m.z, 0, 1, 0, 40);
+  const b = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: TEAM_COL[team], transparent: true, opacity: .55 })); b.position.set(m.x, m.y + .4, m.z); scene.add(b); booms.push({ m: b, t: 0 });
+  AUD.shoot(3);
+}
+function updateGrens(dt) {
+  for (const g of grens) { stepGrenade(g, Math.min(dt, .05), MAP.cols); g.m.position.set(g.x, g.y, g.z); g.m.rotation.x += dt * 8; }
+  for (let i = booms.length - 1; i >= 0; i--) { const b = booms[i]; b.t += dt; b.m.scale.setScalar(.5 + b.t * 14); b.m.material.opacity = Math.max(0, .55 - b.t * 1.6); if (b.t > .35) { scene.remove(b.m); booms.splice(i, 1); } }
+}
 function startReload() { if (ME.reloading > 0 || ME.ammo[ME.w] >= WEAPONS[ME.w].mag) return; ME.reloading = WEAPONS[ME.w].rel; AUD.reload(); NET.send('rl', {}); }
 function rxShot(m) {
   const p = NET.players.get(m.i); if (!p || !Array.isArray(m.e) || m.e.length > 12 || !Array.isArray(m.o)) return; const o = _p.set(m.o[0], m.o[1], m.o[2]).clone(), W = clamp(m.w | 0, 0, 3);
@@ -844,7 +876,7 @@ function markDead(id, by, hs) {
   feed(`${k ? tc(k.team, k.n) : '?'} 🎯${hs ? ' 💀' : ''} ${tc(p.team, p.n)}`);
 }
 function respawnMe(m) {
-  Object.assign(ME, { x: m.x, z: m.z, y: 0, vx: 0, vz: 0, vy: 0, yaw: m.yaw, pitch: 0, hp: 100, alive: true, jailed: false, reloading: 0, cd: 0, respT: 0, tele: false }); ME.ammo = WEAPONS.map(w => w.mag);
+  Object.assign(ME, { x: m.x, z: m.z, y: 0, vx: 0, vz: 0, vy: 0, yaw: m.yaw, pitch: 0, hp: 100, alive: true, jailed: false, reloading: 0, cd: 0, respT: 0, tele: false }); ME.ammo = WEAPONS.map(w => w.mag); ME.gr = GRENADE.count;
   if (Number.isFinite(m.t)) NET.team = m.t | 0; const me = NET.players.get(NET.id); if (me) { me.alive = true; me.team = NET.team; }
   mySetGun(ME.w); vm.visible = true; $('spec').textContent = ''; $('paint').textContent = ''; updateHud(); toast('DE VOLTA AO JOGO!', 1200);
 }
@@ -872,7 +904,7 @@ function updateHud() {
   const W = WEAPONS[ME.w]; $('hpn').textContent = Math.max(0, Math.round(ME.hp)); $('hpfill').style.width = clamp(ME.hp, 0, 100) + '%';
   $('ammo').textContent = ME.reloading > 0 ? '⟳' : (ME.ammo[ME.w] ?? 0) + ' / ' + W.mag; $('wname').textContent = W.n;
   if ($('wlist').children.length !== 4) { $('wlist').textContent = ''; WEAPONS.forEach((w, i) => { const e = document.createElement('i'); e.textContent = (i + 1) + ' ' + w.id.toUpperCase(); $('wlist').appendChild(e); }); }
-  [...$('wlist').children].forEach((e, i) => e.classList.toggle('on', i === ME.w));
+  [...$('wlist').children].forEach((e, i) => e.classList.toggle('on', i === ME.w)); $('gren').textContent = '💣 G · ' + (ME.gr ?? 0);
   $('s0').textContent = G.score[0]; $('s1').textContent = G.score[1];
 }
 
@@ -895,6 +927,7 @@ if (IS_TOUCH) {
   btn('tAim', () => { if (!ME.alive) return; if (ME.w === 0 && ME.aimOn && !ME.zoom2) ME.zoom2 = true; else { ME.aimOn = !ME.aimOn; ME.zoom2 = false; } AUD.click(); });
   btn('tJump', () => { TOUCH.jump = true; });
   btn('tRel', () => { if (ME.alive) startReload(); });
+  btn('tGr', () => { if (ME.alive) throwGrenade(); });
   btn('tWep', () => { if (ME.alive) mySetGun((ME.w + 1) % 4); });
   btn('tSpr', () => { TOUCH.sprint = !TOUCH.sprint; $('tSpr').classList.toggle('on', TOUCH.sprint); });
   btn('tVoice', () => { VOICE.key(); });
@@ -916,6 +949,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyL' && ME.alive) { ME.aimOn = true; AUD.click(); }
   if (/^Digit[1-4]$/.test(e.code) && ME.alive) mySetGun(Number(e.code[5]) - 1);
   if (e.code === 'KeyR' && ME.alive) startReload();
+  if (e.code === 'KeyG' && ME.alive) throwGrenade();
   if (!ME.alive && (e.code === 'Space' || e.code === 'KeyE')) { G.spec = null; G.specSkip = 1; }
 });
 addEventListener('keyup', e => { G.keys[e.code] = false; if (e.code === 'KeyK') G.mouse = false; if (e.code === 'KeyL') ME.aimOn = false; });
@@ -927,7 +961,7 @@ function frame() {
   requestAnimationFrame(frame); const dt = Math.min(clock.getDelta(), .05); T += dt;
   if (NET.started && MAP) { tickGame(dt); } else { camera.position.set(Math.sin(T * .2) * 12, 6, Math.cos(T * .2) * 12); camera.lookAt(0, 1, 0); }
   if (IS_TOUCH) { const on = !!(NET.started && MAP && G.phase !== 'over' && !$('pause').classList.contains('on')); if ($('touch').classList.contains('on') !== on) { $('touch').classList.toggle('on', on); if (!on) { G.mouse = false; TOUCH.jid = TOUCH.lid = null; TOUCH.jx = TOUCH.jy = 0; $('knob').style.transform = ''; } } }
-  VOICE.update(dt); updateBalls(dt); renderer.render(scene, camera);
+  VOICE.update(dt); updateBalls(dt); if (MAP) updateGrens(dt); renderer.render(scene, camera);
 }
 function tickGame(dt) {
   if (MAP) { MAP.clouds.rotation.y += dt * .004; for (let i = 0; i < MAP.flags.length; i++) MAP.flags[i].rotation.y = Math.sin(T * 2.2 + i) * .3; }
