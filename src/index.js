@@ -83,7 +83,7 @@ export class Room extends DurableObject {
       if (!mt || !pl || typeof pl !== "object") return;
       if (m.event === "p") mt.onPos(k, pl.a);
       else if (m.event === "f") mt.onFire(k, pl);
-      else if (m.event === "rl") mt.onReload(k);
+      else if (m.event === "rl") mt.onReload(k, pl.g);
       else if (m.event === "wp") mt.onWeapon(k, pl.w);
       else if (m.event === "g") mt.onGrenade(k, pl);
     }
