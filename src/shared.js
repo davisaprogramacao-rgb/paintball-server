@@ -82,7 +82,7 @@ export function rayCols(cols, o, d, tmax) {
 export function raySphere(o, d, c, r) { const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z, b = ox * d.x + oy * d.y + oz * d.z, cc = ox * ox + oy * oy + oz * oz - r * r, disc = b * b - cc; if (disc < 0) return -1; const t = -b - Math.sqrt(disc); return t > 0 ? t : -1; }
 
 /* Granada de tinta: física simples (igual no servidor e no jogo) */
-export const GRENADE = { fuse: 1.9, radius: 5.5, dmg: 90, speed: 15, count: 2, cd: 0.8 };
+export const GRENADE = { fuse: 1.9, radius: 5.5, dmg: 90, speed: 15, count: 2, cd: 0.8, rel: 4 };
 export function stepGrenade(g, dt, cols) {
   g.vy -= 18 * dt; let nx = g.x + g.vx * dt, nz = g.z + g.vz * dt; g.y += g.vy * dt;
   const [cx, cz] = collideCols(cols, nx, nz, g.y, .16);
