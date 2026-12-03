@@ -29,7 +29,7 @@ export class Match {
     return { x: Math.max(-12, Math.min(12, (i - (n - 1) / 2) * 3)), z: p.t === 0 ? -ARENA + 2.2 : ARENA - 2.2, yaw: p.t === 0 ? Math.PI : 0 };
   }
   place(p, s) { p.x = s.x; p.z = s.z; p.y = 0; p.yaw = s.yaw; p.hist.length = 0; p.grace = now() + 700; p.lastP = now(); }
-  fullAmmo(p) { p.gr = GRENADE.count; p.grCd = 0; p.ammo = WEAPONS.map((w) => w.mag); p.relEnd = 0; p.cd = 0; }
+  fullAmmo(p) { p.gr = GRENADE.count; p.grCd = 0; p.grRelEnd = 0; p.ammo = WEAPONS.map((w) => w.mag); p.relEnd = 0; p.cd = 0; }
   startRound(r) {
     this.round = r; this.gren = []; this.phase = "count"; this.phaseEnd = now() + COUNT_T * 1000; this.kills = [0, 0]; this.caps = [0, 0]; this.flag = [null, null];
     const sp = [];
@@ -49,6 +49,7 @@ export class Match {
     if (this.phase !== "fight") return;
     this.stepGren(t);
     for (const p of this.P.values()) {
+      if (p.grRelEnd && t >= p.grRelEnd - 120) { p.gr = GRENADE.count; p.grRelEnd = 0; }
       if (p.relEnd && t >= p.relEnd - 120) { p.ammo[p.w] = WEAPONS[p.w].mag; p.relEnd = 0; }
       if (!p.alive && !p.out && p.respAt && t >= p.respAt) this.respawn(p);
     }
@@ -115,7 +116,9 @@ export class Match {
   relay(p) { this.io.emit("p", { i: p.id, a: [r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.pitch), p.w, r2(p.vx), r2(p.vz), p.alive ? 1 : 0, p.ground, this.round, p.cr ? 1 : 0] }, null, p.id); }
 
   onWeapon(id, w) { const p = this.P.get(id); if (!p || !(w >= 0 && w < WEAPONS.length)) return; if (p.w !== (w | 0)) { p.w = w | 0; p.relEnd = 0; } }
-  onReload(id) { const p = this.P.get(id); if (!p || !p.alive || p.jailed || p.relEnd) return; const W = WEAPONS[p.w]; if (p.ammo[p.w] >= W.mag) return; p.relEnd = now() + W.rel * 1000; }
+  onReload(id, g) {
+    const p = this.P.get(id); if (g) { if (!p || !p.alive || p.jailed || p.grRelEnd || p.gr >= GRENADE.count) return; p.grRelEnd = now() + GRENADE.rel * 1000; return; }
+    if (!p || !p.alive || p.jailed || p.relEnd) return; const W = WEAPONS[p.w]; if (p.ammo[p.w] >= W.mag) return; p.relEnd = now() + W.rel * 1000; }
 
   onFire(id, d) {
     const p = this.P.get(id); if (!p || this.phase !== "fight" || !p.alive || p.jailed || !d || !Array.isArray(d.d) || d.d.length < 3 || !d.d.every(fin)) return;
@@ -157,7 +160,8 @@ export class Match {
 
   onGrenade(id, d) {
     const p = this.P.get(id); if (!p || this.phase !== "fight" || !p.alive || p.jailed || !(p.gr > 0) || !d || !Array.isArray(d.d) || d.d.length < 3 || !d.d.every(fin)) return;
-    const t = now(); if (t < p.grCd) return; const l = Math.hypot(d.d[0], d.d[1], d.d[2]); if (l < .01) return;
+    const t = now(); if (p.grRelEnd && t >= p.grRelEnd - 120) { p.gr = GRENADE.count; p.grRelEnd = 0; }
+    if (p.grRelEnd || p.gr <= 0 || t < p.grCd) return; const l = Math.hypot(d.d[0], d.d[1], d.d[2]); if (l < .01) return;
     p.gr--; p.grCd = t + GRENADE.cd * 1000;
     const g = { k: ++this.gid, owner: p.id, t0: t, x: p.x + d.d[0] / l * .5, y: p.y + (p.cr ? 1.05 : 1.6), z: p.z + d.d[2] / l * .5, vx: d.d[0] / l * GRENADE.speed, vy: d.d[1] / l * GRENADE.speed + 3, vz: d.d[2] / l * GRENADE.speed };
     this.gren.push(g); this.io.emit("gr", { k: g.k, i: p.id, o: [r2(g.x), r2(g.y), r2(g.z)], v: [r2(g.vx), r2(g.vy), r2(g.vz)] });
