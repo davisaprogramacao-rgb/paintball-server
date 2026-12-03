@@ -221,7 +221,7 @@ function rayCols(cols, o, d, tmax) {
 function raySphere(o, d, c, r) { const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z, b = ox * d.x + oy * d.y + oz * d.z, cc = ox * ox + oy * oy + oz * oz - r * r, disc = b * b - cc; if (disc < 0) return -1; const t = -b - Math.sqrt(disc); return t > 0 ? t : -1; }
 
 /* Granada de tinta: física simples (igual no servidor e no jogo) */
-const GRENADE = { fuse: 1.9, radius: 5.5, dmg: 90, speed: 15, count: 2, cd: 0.8 };
+const GRENADE = { fuse: 1.9, radius: 5.5, dmg: 90, speed: 15, count: 2, cd: 0.8, rel: 4 };
 function stepGrenade(g, dt, cols) {
   g.vy -= 18 * dt; let nx = g.x + g.vx * dt, nz = g.z + g.vz * dt; g.y += g.vy * dt;
   const [cx, cz] = collideCols(cols, nx, nz, g.y, .16);
@@ -750,7 +750,7 @@ $('bSwitch').onclick = () => { const nt = 1 - NET.team, n = teamList(nt).length;
 
 /* ================= PARTIDA ================= */
 function spawnFor(p) { const lst = teamList(p.team), i = Math.max(0, lst.findIndex(q => q.id === p.id)), n = lst.length; return { x: (i - (n - 1) / 2) * 3, z: p.team === 0 ? -ARENA + 2.2 : ARENA - 2.2, yaw: p.team === 0 ? Math.PI : 0 }; }
-function mySetGun(i) { ME.w = i; ME.aimOn = false; ME.zoom2 = false; if (vmGun) vm.remove(vmGun); vmGun = makeGun(i, TEAM_COL[NET.team]); addHands(vmGun, NET.team); vmGun.traverse(o => { o.castShadow = false; }); vmGun.scale.setScalar(.78); vm.add(vmGun); vm.position.set(.22, -.2, -.38); ME.reloading = 0; NET.send('wp', { w: i }); updateHud(); AUD.click(); }
+function mySetGun(i) { ME.gSel = false; ME.w = i; ME.aimOn = false; ME.zoom2 = false; if (vmGun) vm.remove(vmGun); vmGun = makeGun(i, TEAM_COL[NET.team]); addHands(vmGun, NET.team); vmGun.traverse(o => { o.castShadow = false; }); vmGun.scale.setScalar(.78); vm.add(vmGun); vm.position.set(.22, -.2, -.38); ME.reloading = 0; NET.send('wp', { w: i }); updateHud(); AUD.click(); }
 $('bStart').onclick = () => { if (!isHost() || NET.started) return; NET.send('start', { m: NET.mode, r: NET.rounds, g: NET.gm }); };
 function rxStart(m) { if (!Number.isFinite(m.seed)) return; if (NET.started) { if (G.phase !== 'over') return; stopMatch(); hide('over'); } NET.mode = clamp(m.m | 0, 1, 4); NET.rounds = clamp(m.r | 0, 1, 9) || 3; NET.gm = clamp(m.g | 0, 0, 3); beginMatch(m.seed); }
 const GM_NAME = ['Clássico', 'Nocaute', 'Infecção', 'Barra Bandeira'];
@@ -785,7 +785,7 @@ function rxRound(m) {
   hide('over'); $('banner').textContent = ''; $('paint').textContent = ''; ME.respT = 0; ME.jailed = false;
   for (const p of NET.players.values()) { const a = sp.get(p.id); if (a) { p.team = a[1] | 0; p.x = a[2]; p.z = a[3]; p.yaw = a[4]; p.y = 0; } p.alive = true; p.jailed = false; p.hp = 100; p.deadT = 0; p.tgt = null; if (p.av) { if (p.avTeam !== p.team) { p.av.dispose(); p.av = null; } else { p.av.first = true; p.av.dead = 0; p.av.clearPaint(); } } }
   const me = NET.players.get(NET.id), a = sp.get(NET.id); if (a) { NET.team = a[1] | 0; if (me) me.team = NET.team; ME.x = a[2]; ME.z = a[3]; ME.yaw = a[4]; }
-  Object.assign(ME, { y: 0, vx: 0, vz: 0, vy: 0, pitch: 0, hp: 100, alive: true, reloading: 0, cd: 0 }); ME.ammo = WEAPONS.map(w => w.mag); ME.gr = GRENADE.count; G.spec = null; clearGrens();
+  Object.assign(ME, { y: 0, vx: 0, vz: 0, vy: 0, pitch: 0, hp: 100, alive: true, reloading: 0, cd: 0 }); ME.ammo = WEAPONS.map(w => w.mag); ME.gr = GRENADE.count; ME.grRel = 0; G.spec = null; clearGrens();
   mySetGun(ME.w); $('spec').textContent = ''; updateHud(); AUD.click(); NET.track();
 }
 function rxFg(m) { if (!NET.started) return; G.phase = 'fight'; G.phaseT = Number(m.t) || ROUND_T; $('banner').textContent = ''; }
@@ -828,9 +828,16 @@ function fire() {
   if (ME.ammo[ME.w] <= 0) startReload(); updateHud();
 }
 const grens = [], booms = [], grenG = new THREE.SphereGeometry(.14, 10, 8);
+function startGrenReload() { if (!ME.alive || ME.grRel > 0 || ME.gr >= GRENADE.count) return; ME.grRel = GRENADE.rel; AUD.reload(); NET.send('rl', { g: 1 }); updateHud(); }
+function selectGren() {
+  ME.gSel = true; ME.aimOn = false; ME.zoom2 = false; if (vmGun) vm.remove(vmGun); vmGun = new THREE.Group();
+  const col = TEAM_COL[NET.team], b = new THREE.Mesh(grenG, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: .6, roughness: .4 })); b.scale.setScalar(1.6); vmGun.add(b);
+  const hand = new THREE.Mesh(new THREE.BoxGeometry(.11, .11, .16), new THREE.MeshStandardMaterial({ color: 0xe0ac82, roughness: .8 })); hand.position.set(.02, -.1, .08); vmGun.add(hand);
+  vm.add(vmGun); vm.position.set(.22, -.2, -.38); ME.reloading = 0; updateHud(); AUD.click();
+}
 function throwGrenade() {
-  if (!NET.started || G.phase !== 'fight' || ME.jailed || !(ME.gr > 0) || (ME.grCd || 0) > T) return; ME.gr--; ME.grCd = T + GRENADE.cd; camera.getWorldDirection(_d);
-  const q4 = (v) => Math.round(v * 1e4) / 1e4; NET.send('g', { d: [q4(_d.x), q4(_d.y), q4(_d.z)] }); updateHud();
+  if (!NET.started || G.phase !== 'fight' || ME.jailed || !(ME.gr > 0) || ME.grRel > 0 || (ME.grCd || 0) > T) return; ME.gr--; ME.grCd = T + GRENADE.cd; camera.getWorldDirection(_d);
+  const q4 = (v) => Math.round(v * 1e4) / 1e4; NET.send('g', { d: [q4(_d.x), q4(_d.y), q4(_d.z)] }); if (ME.gr <= 0) startGrenReload(); updateHud();
 }
 function clearGrens() { for (const g of grens) scene.remove(g.m); grens.length = 0; }
 function rxGr(m) {
@@ -849,7 +856,7 @@ function updateGrens(dt) {
   for (const g of grens) { stepGrenade(g, Math.min(dt, .05), MAP.cols); g.m.position.set(g.x, g.y, g.z); g.m.rotation.x += dt * 8; }
   for (let i = booms.length - 1; i >= 0; i--) { const b = booms[i]; b.t += dt; b.m.scale.setScalar(.5 + b.t * 14); b.m.material.opacity = Math.max(0, .55 - b.t * 1.6); if (b.t > .35) { scene.remove(b.m); booms.splice(i, 1); } }
 }
-function startReload() { if (ME.reloading > 0 || ME.ammo[ME.w] >= WEAPONS[ME.w].mag) return; ME.reloading = WEAPONS[ME.w].rel; AUD.reload(); NET.send('rl', {}); }
+function startReload() { if (ME.gSel) return startGrenReload(); if (ME.reloading > 0 || ME.ammo[ME.w] >= WEAPONS[ME.w].mag) return; ME.reloading = WEAPONS[ME.w].rel; AUD.reload(); NET.send('rl', {}); }
 function rxShot(m) {
   const p = NET.players.get(m.i); if (!p || !Array.isArray(m.e) || m.e.length > 12 || !Array.isArray(m.o)) return; const o = _p.set(m.o[0], m.o[1], m.o[2]).clone(), W = clamp(m.w | 0, 0, 3);
   if (p.av && p.alive) { p.w = W; p.av.setGun(W); flashGun(p.av.gun); }
@@ -873,7 +880,7 @@ function markDead(id, by, hs) {
   feed(`${k ? tc(k.team, k.n) : '?'} 🎯${hs ? ' 💀' : ''} ${tc(p.team, p.n)}`);
 }
 function respawnMe(m) {
-  Object.assign(ME, { x: m.x, z: m.z, y: 0, vx: 0, vz: 0, vy: 0, yaw: m.yaw, pitch: 0, hp: 100, alive: true, jailed: false, reloading: 0, cd: 0, respT: 0, tele: false }); ME.ammo = WEAPONS.map(w => w.mag); ME.gr = GRENADE.count;
+  Object.assign(ME, { x: m.x, z: m.z, y: 0, vx: 0, vz: 0, vy: 0, yaw: m.yaw, pitch: 0, hp: 100, alive: true, jailed: false, reloading: 0, cd: 0, respT: 0, tele: false }); ME.ammo = WEAPONS.map(w => w.mag); ME.gr = GRENADE.count; ME.grRel = 0;
   if (Number.isFinite(m.t)) NET.team = m.t | 0; const me = NET.players.get(NET.id); if (me) { me.alive = true; me.team = NET.team; }
   mySetGun(ME.w); vm.visible = true; $('spec').textContent = ''; $('paint').textContent = ''; updateHud(); toast('DE VOLTA AO JOGO!', 1200);
 }
@@ -898,10 +905,10 @@ function rxEv(m) {
 function rxFix(m) { if (![m.x, m.y, m.z].every(Number.isFinite)) return; ME.x = m.x; ME.y = m.y; ME.z = m.z; ME.vx = ME.vz = 0; }
 /* ================= HUD ================= */
 function updateHud() {
-  const W = WEAPONS[ME.w]; $('hpn').textContent = Math.max(0, Math.round(ME.hp)); $('hpfill').style.width = clamp(ME.hp, 0, 100) + '%';
-  $('ammo').textContent = ME.reloading > 0 ? '⟳' : (ME.ammo[ME.w] ?? 0) + ' / ' + W.mag; $('wname').textContent = W.n;
-  if ($('wlist').children.length !== 4) { $('wlist').textContent = ''; WEAPONS.forEach((w, i) => { const e = document.createElement('i'); e.textContent = (i + 1) + ' ' + w.id.toUpperCase(); $('wlist').appendChild(e); }); }
-  [...$('wlist').children].forEach((e, i) => e.classList.toggle('on', i === ME.w)); $('gren').textContent = '💣 G · ' + (ME.gr ?? 0);
+  const W = WEAPONS[ME.w], gs = !!ME.gSel; $('hpn').textContent = Math.max(0, Math.round(ME.hp)); $('hpfill').style.width = clamp(ME.hp, 0, 100) + '%';
+  $('ammo').textContent = gs ? (ME.grRel > 0 ? '⟳' : (ME.gr ?? 0) + ' / ' + GRENADE.count) : (ME.reloading > 0 ? '⟳' : (ME.ammo[ME.w] ?? 0) + ' / ' + W.mag); $('wname').textContent = gs ? 'GRANADA DE TINTA' : W.n;
+  if ($('wlist').children.length !== 5) { $('wlist').textContent = ''; [...WEAPONS.map(w => w.id.toUpperCase()), 'GRANADA'].forEach((n, i) => { const e = document.createElement('i'); e.textContent = (i + 1) + ' ' + n; $('wlist').appendChild(e); }); }
+  [...$('wlist').children].forEach((e, i) => e.classList.toggle('on', i === (gs ? 4 : ME.w))); $('gren').textContent = '💣 G · ' + (ME.gr ?? 0);
   $('s0').textContent = G.score[0]; $('s1').textContent = G.score[1];
 }
 
@@ -925,7 +932,7 @@ if (IS_TOUCH) {
   btn('tJump', () => { TOUCH.jump = true; });
   btn('tRel', () => { if (ME.alive) startReload(); });
   btn('tGr', () => { if (ME.alive) throwGrenade(); });
-  btn('tWep', () => { if (ME.alive) mySetGun((ME.w + 1) % 4); });
+  btn('tWep', () => { if (!ME.alive) return; const n = ((ME.gSel ? 4 : ME.w) + 1) % 5; n === 4 ? selectGren() : mySetGun(n); });
   btn('tSpr', () => { TOUCH.sprint = !TOUCH.sprint; $('tSpr').classList.toggle('on', TOUCH.sprint); });
   btn('tVoice', () => { VOICE.key(); });
   btn('tPause', () => { if (NET.started) show('pause'); });
@@ -934,17 +941,17 @@ document.addEventListener('pointerlockchange', () => { if (IS_TOUCH) return; G.l
 $('bResume').onclick = () => { hide('pause'); requestLock(); };
 document.body.addEventListener('touchmove', e => { if (NET.started && IS_TOUCH && !$('pause').classList.contains('on')) e.preventDefault(); }, { passive: false }); $('bQuit').onclick = () => { hide('pause'); NET.leave(); };
 addEventListener('mousemove', e => { if (!G.locked || !NET.started) return; const z = camera.fov / 75; ME.yaw -= e.movementX * .0022 * z; ME.pitch = clamp(ME.pitch - e.movementY * .0022 * z, -1.45, 1.45); });
-addEventListener('mousedown', e => { if (!G.locked) return; if (e.button === 0) G.mouse = true; if (e.button === 2) { ME.aimOn = true; AUD.click(); } });
+addEventListener('mousedown', e => { if (!G.locked) return; if (e.button === 0) G.mouse = true; if (e.button === 2 && !ME.gSel) { ME.aimOn = true; AUD.click(); } });
 addEventListener('mouseup', e => { if (e.button === 0) G.mouse = false; if (e.button === 2) ME.aimOn = false; });
 addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('wheel', e => { if (!G.locked || !ME.alive) return; if (ME.aimOn && ME.w === 0) { ME.zoom2 = e.deltaY < 0; AUD.click(); return; } mySetGun((ME.w + (e.deltaY > 0 ? 1 : 3)) % 4); });
+addEventListener('wheel', e => { if (!G.locked || !ME.alive) return; if (ME.aimOn && ME.w === 0) { ME.zoom2 = e.deltaY < 0; AUD.click(); return; } { const n = ((ME.gSel ? 4 : ME.w) + (e.deltaY > 0 ? 1 : 4)) % 5; n === 4 ? selectGren() : mySetGun(n); } });
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return; if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (e.repeat) return; G.keys[e.code] = true;
   if (NET.on && e.code === 'KeyV') { VOICE.key(); return; }
   if (!NET.started || !G.locked) return;
   if (e.code === 'KeyK') G.mouse = true;
-  if (e.code === 'KeyL' && ME.alive) { ME.aimOn = true; AUD.click(); }
-  if (/^Digit[1-4]$/.test(e.code) && ME.alive) mySetGun(Number(e.code[5]) - 1);
+  if (e.code === 'KeyL' && ME.alive && !ME.gSel) { ME.aimOn = true; AUD.click(); }
+  if (/^Digit[1-5]$/.test(e.code) && ME.alive) { const n = Number(e.code[5]) - 1; n === 4 ? selectGren() : mySetGun(n); }
   if (e.code === 'KeyR' && ME.alive) startReload();
   if (e.code === 'KeyG' && ME.alive) throwGrenade();
   if (!ME.alive && (e.code === 'Space' || e.code === 'KeyE')) { G.spec = null; G.specSkip = 1; }
@@ -977,7 +984,9 @@ function tickGame(dt) {
     if ((k.Space || TOUCH.jump) && ME.ground && !frozen && !ME.crouch) { ME.vy = 5.8; ME.ground = false; } TOUCH.jump = false; ME.vy -= 17 * dt; ME.y += ME.vy * dt; if (ME.y <= 0) { ME.y = 0; ME.vy = 0; ME.ground = true; }
     let [nx, nz] = collide(ME.x + ME.vx * dt, ME.z + ME.vz * dt, ME.y); ME.x = nx; ME.z = nz;
     ME.cd -= dt; if (ME.reloading > 0) { ME.reloading -= dt; if (ME.reloading <= 0) { ME.ammo[ME.w] = WEAPONS[ME.w].mag; updateHud(); } }
-    if (G.mouse && ME.cd <= 0 && ME.reloading <= 0 && ME.ammo[ME.w] > 0 && can && G.locked && !ME.jailed) fire();
+    if (ME.grRel > 0) { ME.grRel -= dt; if (ME.grRel <= 0) { ME.gr = GRENADE.count; updateHud(); } }
+    if (ME.gSel) { if (G.mouse && can && G.locked && !ME.jailed) { if (ME.gr > 0) throwGrenade(); else startGrenReload(); } }
+    else if (G.mouse && ME.cd <= 0 && ME.reloading <= 0 && ME.ammo[ME.w] > 0 && can && G.locked && !ME.jailed) fire();
     ME.kick = Math.max(0, ME.kick - dt * 6);
     const W = WEAPONS[ME.w], tf = ME.aimOn ? (ME.w === 0 && ME.zoom2 ? 11 : W.zoom) : (run ? 80 : 75); camera.fov = lerp(camera.fov, tf, 1 - Math.exp(-14 * dt)); camera.updateProjectionMatrix();
     const scope = ME.aimOn && ME.w === 0; $('scope').style.display = scope ? 'block' : 'none'; vm.visible = !scope; $('cross').style.display = scope ? 'none' : 'block';
@@ -1009,7 +1018,7 @@ function modeInfo() {
   if (G.gm === 3) return `🚩 ${G.caps[0]}-${G.caps[1]} (meta 3)` + (G.flag.includes(NET.id) ? ' · VOCÊ ESTÁ COM A BANDEIRA!' : '');
   return `🎯 ${G.kills[0]}-${G.kills[1]} (meta ${killGoal()})`;
 }
-function updateHudLite() { const h = $('hpn'); if (h.textContent !== String(Math.max(0, Math.round(ME.hp)))) updateHud(); if (ME.reloading > 0 || $('ammo').textContent === '⟳') updateHud(); }
+function updateHudLite() { const h = $('hpn'); if (h.textContent !== String(Math.max(0, Math.round(ME.hp)))) updateHud(); if (ME.reloading > 0 || ME.grRel > 0 || $('ammo').textContent === '⟳') updateHud(); }
 function rxPlayer(m) { const p = NET.players.get(m.i); if (!p || !Array.isArray(m.a) || m.a.length < 11 || !m.a.every(Number.isFinite)) return; const a = m.a; if (Math.abs(a[0]) > 100 || Math.abs(a[2]) > 100) return; if (!p.tgt) { p.x = a[0]; p.y = a[1]; p.z = a[2]; p.yaw = a[3]; } p.tgt = a; p.cr = a[11] === 1; if (a[10] === G.round) { if (a[8] === 0 && p.alive && (G.phase === 'fight')) { /* morte confirmada via 'dead' */ } } }
 
 /* ================= CHAT DE VOZ (WebRTC P2P, sinalização via servidor) ================= */
