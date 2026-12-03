@@ -29,7 +29,7 @@ export class Match {
     return { x: Math.max(-12, Math.min(12, (i - (n - 1) / 2) * 3)), z: p.t === 0 ? -ARENA + 2.2 : ARENA - 2.2, yaw: p.t === 0 ? Math.PI : 0 };
   }
   place(p, s) { p.x = s.x; p.z = s.z; p.y = 0; p.yaw = s.yaw; p.hist.length = 0; p.grace = now() + 700; p.lastP = now(); }
-  fullAmmo(p) { p.gr = GRENADE.count; p.grCd = 0; p.grRelEnd = 0; p.ammo = WEAPONS.map((w) => w.mag); p.relEnd = 0; p.cd = 0; }
+  fullAmmo(p) { p.gr = GRENADE.count; p.grCd = 0; p.grRelEnd = 0; p.kits = 1; p.healEnd = 0; p.ammo = WEAPONS.map((w) => w.mag); p.relEnd = 0; p.cd = 0; }
   startRound(r) {
     this.round = r; this.gren = []; this.phase = "count"; this.phaseEnd = now() + COUNT_T * 1000; this.kills = [0, 0]; this.caps = [0, 0]; this.flag = [null, null];
     const sp = [];
@@ -49,6 +49,7 @@ export class Match {
     if (this.phase !== "fight") return;
     this.stepGren(t);
     for (const p of this.P.values()) {
+      if (p.healEnd && t >= p.healEnd) { p.healEnd = 0; if (p.kits > 0 && p.hp < 100) { p.kits--; p.hp = Math.min(100, p.hp + 60); this.io.emit("heal", { i: p.id, hp: p.hp, k: p.kits }); } }
       if (p.grRelEnd && t >= p.grRelEnd - 120) { p.gr = GRENADE.count; p.grRelEnd = 0; }
       if (p.relEnd && t >= p.relEnd - 120) { p.ammo[p.w] = WEAPONS[p.w].mag; p.relEnd = 0; }
       if (!p.alive && !p.out && p.respAt && t >= p.respAt) this.respawn(p);
@@ -152,12 +153,14 @@ export class Match {
     }
     this.io.emit("shot", { i: p.id, w, o: [r2(o.x), r2(o.y), r2(o.z)], e: ends }, null, p.id);
     for (const h of hits.values()) {
-      const q = h.q; if (q.inv > t) continue; const dm = Math.round(h.d); q.hp = Math.max(0, q.hp - dm);
+      const q = h.q; if (q.inv > t) continue; const dm = Math.round(h.d); q.hp = Math.max(0, q.hp - dm); this.cancelHeal(q);
       this.io.emit("hit", { i: p.id, to: q.id, d: dm, hs: h.hs ? 1 : 0, hp: q.hp });
       if (q.hp <= 0) this.kill(q, p, h.hs);
     }
   }
 
+  cancelHeal(q) { if (q.healEnd) { q.healEnd = 0; this.io.emit("mkc", { i: q.id }, q.id); } }
+  onMed(id) { const p = this.P.get(id); if (!p || this.phase !== "fight" || !p.alive || p.jailed || p.healEnd || !(p.kits > 0) || p.hp >= 100) return; p.healEnd = now() + 2000; }
   onGrenade(id, d) {
     const p = this.P.get(id); if (!p || this.phase !== "fight" || !p.alive || p.jailed || !(p.gr > 0) || !d || !Array.isArray(d.d) || d.d.length < 3 || !d.d.every(fin)) return;
     const t = now(); if (p.grRelEnd && t >= p.grRelEnd - 120) { p.gr = GRENADE.count; p.grRelEnd = 0; }
@@ -175,7 +178,7 @@ export class Match {
         if (!q.alive || q.jailed || q.gone || !ow || q.t === ow.t || q.inv > t) continue;
         const tx = q.x - c.x, ty = q.y + 1.0 - c.y, tz = q.z - c.z, dist = Math.hypot(tx, ty, tz); if (dist > GRENADE.radius) continue;
         const wl = rayCols(this.cols, c, { x: tx / dist, y: ty / dist, z: tz / dist }, dist); if (wl && wl.t < dist - .4) continue;
-        const dm = Math.round(GRENADE.dmg * (1 - .7 * dist / GRENADE.radius)); q.hp = Math.max(0, q.hp - dm);
+        const dm = Math.round(GRENADE.dmg * (1 - .7 * dist / GRENADE.radius)); q.hp = Math.max(0, q.hp - dm); this.cancelHeal(q);
         this.io.emit("hit", { i: ow.id, to: q.id, d: dm, hs: 0, hp: q.hp }); if (q.hp <= 0) this.kill(q, ow, false);
       }
     }
