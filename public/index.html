@@ -64,7 +64,9 @@ input:focus{border-color:#fff}
 #tJump{right:max(26px,env(safe-area-inset-right));bottom:calc(max(40px,env(safe-area-inset-bottom)) + 104px);border-color:#9ee0ff;color:#9ee0ff}
 #tRel{right:max(100px,calc(env(safe-area-inset-right) + 80px));bottom:calc(max(30px,env(safe-area-inset-bottom)) + 74px)}
 #tWep{right:max(172px,calc(env(safe-area-inset-right) + 150px));bottom:calc(max(30px,env(safe-area-inset-bottom)) + 40px)}
+#tGr{right:max(172px,calc(env(safe-area-inset-right) + 150px));bottom:calc(max(30px,env(safe-area-inset-bottom)) + 108px);font-size:24px;border-color:#ff9ee0;color:#ff9ee0}
 #tSpr{left:max(160px,calc(env(safe-area-inset-left) + 150px));bottom:calc(max(26px,env(safe-area-inset-bottom)) + 70px);border-color:#a6ffcf;color:#a6ffcf}
+#tCrouch{left:max(226px,calc(env(safe-area-inset-left) + 216px));bottom:calc(max(26px,env(safe-area-inset-bottom)) + 70px);border-color:#ffb86b;color:#ffb86b;font-size:9px}
 #tVoice{left:max(160px,calc(env(safe-area-inset-left) + 150px));bottom:max(26px,env(safe-area-inset-bottom));width:50px;height:50px;font-size:18px}
 #tPause{right:10px;top:8px;width:40px;height:40px;font-size:18px}
 body.touch #hp{bottom:auto;top:46px;left:12px;width:150px}body.touch #wep{bottom:auto;top:46px;right:58px}body.touch #wlist,body.touch #voicebtn{display:none}
@@ -122,7 +124,7 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
 </div>
 
 <div id="touch"><div id="tlook"></div><div id="joy"><div id="knob"></div></div>
-  <button class="tb" id="tFire">FOGO</button><button class="tb" id="tAim">MIRA</button><button class="tb" id="tJump">PULAR</button><button class="tb" id="tRel">⟳</button><button class="tb" id="tGr">💣</button><button class="tb" id="tWep">ARMA</button><button class="tb" id="tSpr">CORRER</button><button class="tb" id="tVoice">🎤</button><button class="tb" id="tPause">☰</button></div>
+  <button class="tb" id="tFire">FOGO</button><button class="tb" id="tAim">MIRA</button><button class="tb" id="tJump">PULAR</button><button class="tb" id="tRel">⟳</button><button class="tb" id="tGr">💣</button><button class="tb" id="tWep">ARMA</button><button class="tb" id="tSpr">CORRER</button><button class="tb" id="tCrouch">AGACHAR</button><button class="tb" id="tVoice">🎤</button><button class="tb" id="tPause">☰</button></div>
 <div id="rank" class="layer center" style="z-index:25;background:rgba(5,5,20,.94)"><h1 class="t" style="font-size:44px">RANKING</h1><div id="rankList" style="width:min(480px,92vw);max-height:60vh;overflow:auto;margin:12px"></div><button class="btn" id="bRankClose">Fechar</button></div>
 <div id="pause" class="layer center"><h1 class="t" style="font-size:48px">PAUSA</h1><div class="note" style="margin:8px">O jogo continua rolando online.</div><button class="btn" id="bResume">Continuar</button><button class="btn" id="bQuit">Sair da Partida</button></div>
 <div id="over" class="layer center"><h2 id="overT"></h2><div id="overS" style="margin-bottom:18px;font-size:22px"></div><div id="overStats" style="margin-bottom:14px;font-size:15px;max-width:92vw"></div><button class="btn" id="bBack">Voltar à Sala</button></div>
@@ -916,7 +918,7 @@ function updateHud() {
 function requestLock() { if (G.phase === 'menu' || G.phase === 'over') return; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 canvas.addEventListener('click', () => { AUD.init(); if (!G.locked) requestLock(); });
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches && matchMedia('(hover: none)').matches;
-const TOUCH = { jx: 0, jy: 0, jid: null, lid: null, lx: 0, ly: 0, jump: false, sprint: false };
+const TOUCH = { jx: 0, jy: 0, jid: null, lid: null, lx: 0, ly: 0, jump: false, sprint: false, crouch: false };
 if (IS_TOUCH) {
   document.body.classList.add('touch');
   const joy = $('joy'), knob = $('knob'), tl = $('tlook');
@@ -928,11 +930,12 @@ if (IS_TOUCH) {
   document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
   const btn = (id, down, up) => { const b = $(id); b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); AUD.init(); b.classList.add('on'); down && down(); }, { passive: false }); const u = e => { e.preventDefault(); b.classList.remove('on'); up && up(); }; b.addEventListener('touchend', u, { passive: false }); b.addEventListener('touchcancel', u, { passive: false }); };
   btn('tFire', () => { G.mouse = true; }, () => { G.mouse = false; });
-  btn('tAim', () => { if (!ME.alive) return; if (ME.w === 0 && ME.aimOn && !ME.zoom2) ME.zoom2 = true; else { ME.aimOn = !ME.aimOn; ME.zoom2 = false; } AUD.click(); });
+  btn('tAim', () => { if (!ME.alive || ME.gSel) return; if (ME.w === 0 && ME.aimOn && !ME.zoom2) ME.zoom2 = true; else { ME.aimOn = !ME.aimOn; ME.zoom2 = false; } AUD.click(); });
   btn('tJump', () => { TOUCH.jump = true; });
   btn('tRel', () => { if (ME.alive) startReload(); });
   btn('tGr', () => { if (ME.alive) throwGrenade(); });
   btn('tWep', () => { if (!ME.alive) return; const n = ((ME.gSel ? 4 : ME.w) + 1) % 5; n === 4 ? selectGren() : mySetGun(n); });
+  btn('tCrouch', () => { TOUCH.crouch = !TOUCH.crouch; $('tCrouch').classList.toggle('on', TOUCH.crouch); AUD.click(); });
   btn('tSpr', () => { TOUCH.sprint = !TOUCH.sprint; $('tSpr').classList.toggle('on', TOUCH.sprint); });
   btn('tVoice', () => { VOICE.key(); });
   btn('tPause', () => { if (NET.started) show('pause'); });
@@ -978,7 +981,7 @@ function tickGame(dt) {
     const k = G.keys; let fw = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), st = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
     if (IS_TOUCH && (Math.abs(TOUCH.jx) > .08 || Math.abs(TOUCH.jy) > .08)) { fw = -TOUCH.jy; st = TOUCH.jx; }
     const want = fw || st, frozen = G.phase === 'count' || G.phase === 'end' || ME.jailed, run = (k.ShiftLeft || TOUCH.sprint) && fw > .3;
-    ME.crouch = !!k.KeyC && !ME.jailed; const spd = (run && !ME.crouch ? 7 : 5) * (ME.crouch ? .5 : 1) * (ME.aimOn ? .55 : 1) * (G.phase === 'end' ? 0 : 1);
+    ME.crouch = !!(k.KeyC || TOUCH.crouch) && !ME.jailed; const spd = (run && !ME.crouch ? 7 : 5) * (ME.crouch ? .5 : 1) * (ME.aimOn ? .55 : 1) * (G.phase === 'end' ? 0 : 1);
     let ax = 0, az = 0; if (want && !frozen) { const l = Math.hypot(fw, st), f = fw / l, s2 = st / l, sy = Math.sin(ME.yaw), cy = Math.cos(ME.yaw); ax = (-sy * f + cy * s2) * spd; az = (-cy * f - sy * s2) * spd; }
     const kk = 1 - Math.exp(-14 * dt); ME.vx += (ax - ME.vx) * kk; ME.vz += (az - ME.vz) * kk;
     if ((k.Space || TOUCH.jump) && ME.ground && !frozen && !ME.crouch) { ME.vy = 5.8; ME.ground = false; } TOUCH.jump = false; ME.vy -= 17 * dt; ME.y += ME.vy * dt; if (ME.y <= 0) { ME.y = 0; ME.vy = 0; ME.ground = true; }
