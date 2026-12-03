@@ -65,6 +65,7 @@ input:focus{border-color:#fff}
 #tRel{right:max(100px,calc(env(safe-area-inset-right) + 80px));bottom:calc(max(30px,env(safe-area-inset-bottom)) + 74px)}
 #tWep{right:max(172px,calc(env(safe-area-inset-right) + 150px));bottom:calc(max(30px,env(safe-area-inset-bottom)) + 40px)}
 #tGr{right:max(172px,calc(env(safe-area-inset-right) + 150px));bottom:calc(max(30px,env(safe-area-inset-bottom)) + 108px);font-size:24px;border-color:#ff9ee0;color:#ff9ee0}
+#tMed{right:max(244px,calc(env(safe-area-inset-right) + 222px));bottom:calc(max(30px,env(safe-area-inset-bottom)) + 108px);font-size:24px;border-color:#7dff9e;color:#7dff9e}
 #tSpr{left:max(160px,calc(env(safe-area-inset-left) + 150px));bottom:calc(max(26px,env(safe-area-inset-bottom)) + 70px);border-color:#a6ffcf;color:#a6ffcf}
 #tCrouch{left:max(226px,calc(env(safe-area-inset-left) + 216px));bottom:calc(max(26px,env(safe-area-inset-bottom)) + 70px);border-color:#ffb86b;color:#ffb86b;font-size:9px}
 #tVoice{left:max(160px,calc(env(safe-area-inset-left) + 150px));bottom:max(26px,env(safe-area-inset-bottom));width:50px;height:50px;font-size:18px}
@@ -124,7 +125,7 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
 </div>
 
 <div id="touch"><div id="tlook"></div><div id="joy"><div id="knob"></div></div>
-  <button class="tb" id="tFire">FOGO</button><button class="tb" id="tAim">MIRA</button><button class="tb" id="tJump">PULAR</button><button class="tb" id="tRel">⟳</button><button class="tb" id="tGr">💣</button><button class="tb" id="tWep">ARMA</button><button class="tb" id="tSpr">CORRER</button><button class="tb" id="tCrouch">AGACHAR</button><button class="tb" id="tVoice">🎤</button><button class="tb" id="tPause">☰</button></div>
+  <button class="tb" id="tFire">FOGO</button><button class="tb" id="tAim">MIRA</button><button class="tb" id="tJump">PULAR</button><button class="tb" id="tRel">⟳</button><button class="tb" id="tGr">💣</button><button class="tb" id="tMed">✚</button><button class="tb" id="tWep">ARMA</button><button class="tb" id="tSpr">CORRER</button><button class="tb" id="tCrouch">AGACHAR</button><button class="tb" id="tVoice">🎤</button><button class="tb" id="tPause">☰</button></div>
 <div id="rank" class="layer center" style="z-index:25;background:rgba(5,5,20,.94)"><h1 class="t" style="font-size:44px">RANKING</h1><div id="rankList" style="width:min(480px,92vw);max-height:60vh;overflow:auto;margin:12px"></div><button class="btn" id="bRankClose">Fechar</button></div>
 <div id="pause" class="layer center"><h1 class="t" style="font-size:48px">PAUSA</h1><div class="note" style="margin:8px">O jogo continua rolando online.</div><button class="btn" id="bResume">Continuar</button><button class="btn" id="bQuit">Sair da Partida</button></div>
 <div id="over" class="layer center"><h2 id="overT"></h2><div id="overS" style="margin-bottom:18px;font-size:22px"></div><div id="overStats" style="margin-bottom:14px;font-size:15px;max-width:92vw"></div><button class="btn" id="bBack">Voltar à Sala</button></div>
@@ -705,7 +706,7 @@ NET.enter = async (code) => {
   const ch = NET.ch = NET.sb.channel('pb:' + code, { config: { broadcast: { self: false }, presence: { key: NET.id } } });
   ch.on('presence', { event: 'sync' }, () => NET.onPresence());
   const on = (ev, fn) => ch.on('broadcast', { event: ev }, ({ payload }) => { if (NET.on && payload && typeof payload === 'object') { try { fn(payload); } catch (e) { console.warn(ev, e); } } });
-  on('vs', m => VOICE.rx(m)); on('p', rxPlayer); on('shot', rxShot); on('gr', rxGr); on('gx', rxGx); on('hit', rxHit); on('dead', rxDead); on('resp', rxResp); on('start', rxStart); on('end', rxEnd); on('rd', rxRound); on('fg', rxFg); on('over', rxOver); on('jail', rxJail); on('tm', rxTeam); on('fl', rxFlag); on('ev', rxEv); on('fix', rxFix); on('err', m => toast(String(m.m || '').slice(0, 120), 3500)); on('cfg', m => { });
+  on('vs', m => VOICE.rx(m)); on('p', rxPlayer); on('shot', rxShot); on('heal', rxHeal); on('mkc', () => { ME.healing = 0; updateHud(); }); on('gr', rxGr); on('gx', rxGx); on('hit', rxHit); on('dead', rxDead); on('resp', rxResp); on('start', rxStart); on('end', rxEnd); on('rd', rxRound); on('fg', rxFg); on('over', rxOver); on('jail', rxJail); on('tm', rxTeam); on('fl', rxFlag); on('ev', rxEv); on('fix', rxFix); on('err', m => toast(String(m.m || '').slice(0, 120), 3500)); on('cfg', m => { });
   ch.subscribe(st => { if (!NET.on || ch !== NET.ch) return; if (st === 'SUBSCRIBED') { NET.ready = true; NET.track(); showLobby(); } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { NET.msg('Não foi possível conectar ao servidor (sala cheia ou sem internet).'); if (!NET.ready) NET.leave(); NET.diagnose().then(t => { if (!NET.on) NET.msg(t); }); } });
   NET.openLobby(); hide('menu'); show('lobby'); showLobby();
 };
@@ -787,7 +788,7 @@ function rxRound(m) {
   hide('over'); $('banner').textContent = ''; $('paint').textContent = ''; ME.respT = 0; ME.jailed = false;
   for (const p of NET.players.values()) { const a = sp.get(p.id); if (a) { p.team = a[1] | 0; p.x = a[2]; p.z = a[3]; p.yaw = a[4]; p.y = 0; } p.alive = true; p.jailed = false; p.hp = 100; p.deadT = 0; p.tgt = null; if (p.av) { if (p.avTeam !== p.team) { p.av.dispose(); p.av = null; } else { p.av.first = true; p.av.dead = 0; p.av.clearPaint(); } } }
   const me = NET.players.get(NET.id), a = sp.get(NET.id); if (a) { NET.team = a[1] | 0; if (me) me.team = NET.team; ME.x = a[2]; ME.z = a[3]; ME.yaw = a[4]; }
-  Object.assign(ME, { y: 0, vx: 0, vz: 0, vy: 0, pitch: 0, hp: 100, alive: true, reloading: 0, cd: 0 }); ME.ammo = WEAPONS.map(w => w.mag); ME.gr = GRENADE.count; ME.grRel = 0; G.spec = null; clearGrens();
+  Object.assign(ME, { y: 0, vx: 0, vz: 0, vy: 0, pitch: 0, hp: 100, alive: true, reloading: 0, cd: 0 }); ME.ammo = WEAPONS.map(w => w.mag); ME.gr = GRENADE.count; ME.grRel = 0; ME.kits = 1; ME.healing = 0; G.spec = null; clearGrens();
   mySetGun(ME.w); $('spec').textContent = ''; updateHud(); AUD.click(); NET.track();
 }
 function rxFg(m) { if (!NET.started) return; G.phase = 'fight'; G.phaseT = Number(m.t) || ROUND_T; $('banner').textContent = ''; }
@@ -837,6 +838,11 @@ function selectGren() {
   const hand = new THREE.Mesh(new THREE.BoxGeometry(.11, .11, .16), new THREE.MeshStandardMaterial({ color: 0xe0ac82, roughness: .8 })); hand.position.set(.02, -.1, .08); vmGun.add(hand);
   vm.add(vmGun); vm.position.set(.22, -.2, -.38); ME.reloading = 0; updateHud(); AUD.click();
 }
+function useMedkit() {
+  if (!NET.started || G.phase !== 'fight' || !ME.alive || ME.jailed || ME.healing > 0 || !(ME.kits > 0) || ME.hp >= 100) return;
+  ME.healing = 2; NET.send('mk', {}); AUD.reload(); updateHud();
+}
+function rxHeal(m) { if (m.i !== NET.id) return; ME.healing = 0; ME.hp = clamp(Number(m.hp) || ME.hp, 0, 100); ME.kits = m.k | 0; AUD.win(); updateHud(); toast('+60 VIDA', 900); }
 function throwGrenade() {
   if (!NET.started || G.phase !== 'fight' || ME.jailed || !(ME.gr > 0) || ME.grRel > 0 || (ME.grCd || 0) > T) return; ME.gr--; ME.grCd = T + GRENADE.cd; camera.getWorldDirection(_d);
   const q4 = (v) => Math.round(v * 1e4) / 1e4; NET.send('g', { d: [q4(_d.x), q4(_d.y), q4(_d.z)] }); if (ME.gr <= 0) startGrenReload(); updateHud();
@@ -873,7 +879,7 @@ function rxHit(m) {
   const d = clamp(Number(m.d) || 0, 0, 400), tp = NET.players.get(m.to), src = NET.players.get(m.i);
   if (tp && tp.id !== NET.id) { tp.hp = clamp(Number(m.hp) || 0, 0, 100); if (tp.av && src) tp.av.addPaint(src.team, Math.ceil(d / 12)); }
   if (m.i === NET.id) { const he = $('hit'); he.className = 'on' + (m.hs ? ' hs' : ''); setTimeout(() => he.className = '', 120); AUD.hit(); }
-  if (m.to === NET.id) { ME.hp = clamp(Number(m.hp) || 0, 0, 100); $('dmg').style.opacity = 1; setTimeout(() => $('dmg').style.opacity = 0, 80); AUD.hurt(); if (src) screenSplat(src.team, Math.min(6, 1 + Math.ceil(d / 18))); updateHud(); }
+  if (m.to === NET.id) { ME.healing = 0; ME.hp = clamp(Number(m.hp) || 0, 0, 100); $('dmg').style.opacity = 1; setTimeout(() => $('dmg').style.opacity = 0, 80); AUD.hurt(); if (src) screenSplat(src.team, Math.min(6, 1 + Math.ceil(d / 18))); updateHud(); }
 }
 function rxDead(m) { markDead(m.i, m.by, m.hs); if (Array.isArray(m.kl)) G.kills = [m.kl[0] | 0, m.kl[1] | 0]; }
 function markDead(id, by, hs) {
@@ -882,7 +888,7 @@ function markDead(id, by, hs) {
   feed(`${k ? tc(k.team, k.n) : '?'} 🎯${hs ? ' 💀' : ''} ${tc(p.team, p.n)}`);
 }
 function respawnMe(m) {
-  Object.assign(ME, { x: m.x, z: m.z, y: 0, vx: 0, vz: 0, vy: 0, yaw: m.yaw, pitch: 0, hp: 100, alive: true, jailed: false, reloading: 0, cd: 0, respT: 0, tele: false }); ME.ammo = WEAPONS.map(w => w.mag); ME.gr = GRENADE.count; ME.grRel = 0;
+  Object.assign(ME, { x: m.x, z: m.z, y: 0, vx: 0, vz: 0, vy: 0, yaw: m.yaw, pitch: 0, hp: 100, alive: true, jailed: false, reloading: 0, cd: 0, respT: 0, tele: false }); ME.ammo = WEAPONS.map(w => w.mag); ME.gr = GRENADE.count; ME.grRel = 0; ME.kits = 1; ME.healing = 0;
   if (Number.isFinite(m.t)) NET.team = m.t | 0; const me = NET.players.get(NET.id); if (me) { me.alive = true; me.team = NET.team; }
   mySetGun(ME.w); vm.visible = true; $('spec').textContent = ''; $('paint').textContent = ''; updateHud(); toast('DE VOLTA AO JOGO!', 1200);
 }
@@ -910,7 +916,7 @@ function updateHud() {
   const W = WEAPONS[ME.w], gs = !!ME.gSel; $('hpn').textContent = Math.max(0, Math.round(ME.hp)); $('hpfill').style.width = clamp(ME.hp, 0, 100) + '%';
   $('ammo').textContent = gs ? (ME.grRel > 0 ? '⟳' : (ME.gr ?? 0) + ' / ' + GRENADE.count) : (ME.reloading > 0 ? '⟳' : (ME.ammo[ME.w] ?? 0) + ' / ' + W.mag); $('wname').textContent = gs ? 'GRANADA DE TINTA' : W.n;
   if ($('wlist').children.length !== 5) { $('wlist').textContent = ''; [...WEAPONS.map(w => w.id.toUpperCase()), 'GRANADA'].forEach((n, i) => { const e = document.createElement('i'); e.textContent = (i + 1) + ' ' + n; $('wlist').appendChild(e); }); }
-  [...$('wlist').children].forEach((e, i) => e.classList.toggle('on', i === (gs ? 4 : ME.w))); $('gren').textContent = '💣 G · ' + (ME.gr ?? 0);
+  [...$('wlist').children].forEach((e, i) => e.classList.toggle('on', i === (gs ? 4 : ME.w))); $('gren').textContent = '💣 G · ' + (ME.gr ?? 0) + '   ✚ H · ' + (ME.healing > 0 ? 'CURANDO ' + Math.ceil(ME.healing) + 's' : (ME.kits ?? 0));
   $('s0').textContent = G.score[0]; $('s1').textContent = G.score[1];
 }
 
@@ -933,6 +939,7 @@ if (IS_TOUCH) {
   btn('tAim', () => { if (!ME.alive || ME.gSel) return; if (ME.w === 0 && ME.aimOn && !ME.zoom2) ME.zoom2 = true; else { ME.aimOn = !ME.aimOn; ME.zoom2 = false; } AUD.click(); });
   btn('tJump', () => { TOUCH.jump = true; });
   btn('tRel', () => { if (ME.alive) startReload(); });
+  btn('tMed', () => { useMedkit(); });
   btn('tGr', () => { if (ME.alive) throwGrenade(); });
   btn('tWep', () => { if (!ME.alive) return; const n = ((ME.gSel ? 4 : ME.w) + 1) % 5; n === 4 ? selectGren() : mySetGun(n); });
   btn('tCrouch', () => { TOUCH.crouch = !TOUCH.crouch; $('tCrouch').classList.toggle('on', TOUCH.crouch); AUD.click(); });
@@ -957,6 +964,7 @@ addEventListener('keydown', e => {
   if (/^Digit[1-5]$/.test(e.code) && ME.alive) { const n = Number(e.code[5]) - 1; n === 4 ? selectGren() : mySetGun(n); }
   if (e.code === 'KeyR' && ME.alive) startReload();
   if (e.code === 'KeyG' && ME.alive) throwGrenade();
+  if (e.code === 'KeyH' && ME.alive) useMedkit();
   if (!ME.alive && (e.code === 'Space' || e.code === 'KeyE')) { G.spec = null; G.specSkip = 1; }
 });
 addEventListener('keyup', e => { G.keys[e.code] = false; if (e.code === 'KeyK') G.mouse = false; if (e.code === 'KeyL') ME.aimOn = false; });
@@ -987,6 +995,7 @@ function tickGame(dt) {
     if ((k.Space || TOUCH.jump) && ME.ground && !frozen && !ME.crouch) { ME.vy = 5.8; ME.ground = false; } TOUCH.jump = false; ME.vy -= 17 * dt; ME.y += ME.vy * dt; if (ME.y <= 0) { ME.y = 0; ME.vy = 0; ME.ground = true; }
     let [nx, nz] = collide(ME.x + ME.vx * dt, ME.z + ME.vz * dt, ME.y); ME.x = nx; ME.z = nz;
     ME.cd -= dt; if (ME.reloading > 0) { ME.reloading -= dt; if (ME.reloading <= 0) { ME.ammo[ME.w] = WEAPONS[ME.w].mag; updateHud(); } }
+    if (ME.healing > 0) { ME.healing -= dt; if (ME.healing < 0) ME.healing = .01; updateHud(); }
     if (ME.grRel > 0) { ME.grRel -= dt; if (ME.grRel <= 0) { ME.gr = GRENADE.count; updateHud(); } }
     if (ME.gSel) { if (G.mouse && can && G.locked && !ME.jailed) { if (ME.gr > 0) throwGrenade(); else startGrenReload(); } }
     else if (G.mouse && ME.cd <= 0 && ME.reloading <= 0 && ME.ammo[ME.w] > 0 && can && G.locked && !ME.jailed) fire();
