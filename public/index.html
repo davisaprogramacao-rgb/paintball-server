@@ -997,6 +997,30 @@ if (IS_TOUCH) {
   btn('tPause', () => { if (NET.started) show('pause'); });
 }
 document.addEventListener('pointerlockchange', () => { if (IS_TOUCH) return; G.locked = document.pointerLockElement === canvas; if (!G.locked && NET.started && G.phase !== 'over' && !$('lobby').classList.contains('on')) show('pause'); else hide('pause'); });
+// Controles do mouse: restaurados do HTML original. O Pointer Lock fornece movementX/Y.
+addEventListener('mousemove', e => {
+  if (!G.locked || !NET.started || IS_TOUCH) return;
+  const z = camera.fov / 75;
+  ME.yaw -= e.movementX * .0022 * z;
+  ME.pitch = clamp(ME.pitch - e.movementY * .0022 * z, -1.45, 1.45);
+});
+addEventListener('mousedown', e => {
+  if (!G.locked || !NET.started || IS_TOUCH) return;
+  if (e.button === 0) G.mouse = true;
+  if (e.button === 2 && !ME.gSel && ME.alive) { ME.aimOn = true; AUD.click(); }
+});
+addEventListener('mouseup', e => {
+  if (e.button === 0) G.mouse = false;
+  if (e.button === 2) ME.aimOn = false;
+});
+addEventListener('contextmenu', e => { if (NET.started) e.preventDefault(); });
+addEventListener('wheel', e => {
+  if (!G.locked || !NET.started || !ME.alive || IS_TOUCH) return;
+  e.preventDefault();
+  if (ME.aimOn && ME.w === 0) { ME.zoom2 = e.deltaY < 0; AUD.click(); return; }
+  const n = ((ME.gSel ? 4 : ME.w) + (e.deltaY > 0 ? 1 : 4)) % 5;
+  n === 4 ? selectGren() : mySetGun(n);
+}, { passive: false });
 $('bResume').onclick = () => { hide('pause'); requestLock(); };
 $('bControls').onclick = () => { waitingControl = null; renderControls(); show('controlsPanel'); };
 $('bControlsClose').onclick = () => { waitingControl = null; hide('controlsPanel'); };
