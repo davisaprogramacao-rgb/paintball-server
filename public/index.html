@@ -81,6 +81,9 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
 #spec{position:absolute;bottom:80px;left:0;right:0;text-align:center;font-size:20px;text-shadow:0 2px 0 #000}
 #pause,#over,#controlsPanel{background:rgba(0,0,0,.88);z-index:30} #controlsPanel{overflow-y:auto;padding:22px 12px;justify-content:flex-start} .controlGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;width:min(760px,94vw);margin:14px auto}.controlRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;background:rgba(255,255,255,.07);border:1px solid #51477d;border-radius:9px}.controlRow span{font-size:14px}.keyBtn{min-width:105px;padding:8px 10px;background:#211d40;color:#ffd23f;border:2px solid #ffd23f;border-radius:8px;font-weight:800;cursor:pointer}
 #over h2{font-size:clamp(30px,6vw,64px);margin-bottom:14px}
+#cash{position:absolute;left:20px;top:34px;font-size:15px;font-weight:800;color:#ffd23f;text-shadow:0 2px 0 #000}
+#shopGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;width:min(960px,94vw);margin:10px auto}
+.scard{background:#15122e;border:2px solid #3a3470;border-radius:14px;padding:10px;display:flex;flex-direction:column;align-items:center;gap:4px}.scard.eq{border-color:#ffd23f;box-shadow:0 0 14px #ffd23f55}.scard img{width:100%;max-width:300px;aspect-ratio:360/170;object-fit:contain;background:radial-gradient(circle at 50% 40%,#3a3470,#15122e 75%);border-radius:10px}
 #voicebtn{position:absolute;left:20px;top:10px;font-size:12px;opacity:.85;text-shadow:0 1px 0 #000}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -99,6 +102,7 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
   <button class="btn" id="bCreate">Criar Sala</button>
   <div><input id="codeIn" maxlength="4" placeholder="CÓDIGO" style="display:inline-block;width:140px;text-transform:uppercase"><button class="btn small" id="bJoin">Entrar</button></div>
   <button class="btn" id="bSearch">Procurar Partida</button>
+  <button class="btn" id="bShop">🛒 Loja de Armas</button>
   <button class="btn" id="bRank">🏆 Ranking</button>
   <button class="btn" id="bControls">⌨ Controles</button>
   <div id="rooms"></div>
@@ -114,7 +118,7 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
   <div><button class="btn small" id="bSwitch">Trocar de Time</button><button class="btn small" id="bVoice">🎤 Ativar Voz</button></div>
   <button class="btn" id="bStart">Começar</button><div id="wait" class="note">Aguardando o anfitrião começar…</div>
   <div id="lmsg" style="color:#ffb4a8;min-height:20px;margin:6px"></div>
-  <button class="btn small" id="bLeave">Sair da Sala</button>
+  <button class="btn small" id="bShopL">🛒 Loja</button><button class="btn small" id="bLeave">Sair da Sala</button>
 </div>
 
 <div id="hud" class="layer">
@@ -128,6 +132,13 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
 <div id="touch"><div id="tlook"></div><div id="joy"><div id="knob"></div></div>
   <button class="tb" id="tFire">FOGO</button><button class="tb" id="tAim">MIRA</button><button class="tb" id="tJump">PULAR</button><button class="tb" id="tRel">⟳</button><button class="tb" id="tGr">💣</button><button class="tb" id="tMed">✚</button><button class="tb" id="tWep">ARMA</button><button class="tb" id="tSpr">CORRER</button><button class="tb" id="tCrouch">AGACHAR</button><button class="tb" id="tVoice">🎤</button><button class="tb" id="tPause">☰</button></div>
 <div id="rank" class="layer center" style="z-index:25;background:rgba(5,5,20,.94)"><h1 class="t" style="font-size:44px">RANKING</h1><div id="rankList" style="width:min(480px,92vw);max-height:60vh;overflow:auto;margin:12px"></div><button class="btn" id="bRankClose">Fechar</button></div>
+<div id="shop" class="layer center" style="z-index:26;background:#08061a;overflow-y:auto;justify-content:flex-start;padding:16px 0">
+  <h1 class="t" style="font-size:42px">LOJA DE ARMAS</h1><div id="shopCash" style="font-size:24px;font-weight:900;color:#ffd23f;margin:2px"></div>
+  <div class="note">Ganhe dinheiro acertando tiros, abatendo inimigos e vencendo partidas. Saldo salvo neste dispositivo.</div>
+  <div id="shopTabs"></div><div id="shopGrid"></div>
+  <div class="note" style="max-width:min(560px,92vw)">As armas compradas mudam o modelo da sua arma na classe correspondente (teclas 1–4). O dano e o ritmo de tiro continuam os da classe, porque o servidor é quem decide.</div>
+  <button class="btn" id="bShopCl">Voltar</button>
+</div>
 <div id="controlsPanel" class="layer center">
   <h1 class="t" style="font-size:42px">CONTROLES</h1>
   <div class="note">Clique em uma tecla e pressione a nova tecla. As alterações ficam salvas neste dispositivo.</div>
@@ -477,7 +488,8 @@ const gunTint = () => GT_SET;
 const FLASH_TEX = cTex(64, 64, (g, w, h) => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 30); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.35, 'rgba(255,255,255,.7)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); });
 const flashes = [];
 function flashGun(g) { if (!g || !g.userData.flash) return; const s = g.userData.flash; s.material.opacity = .95; s.scale.setScalar(g.userData.flashSize); if (!flashes.includes(s)) flashes.push(s); }
-function makeGun(kind, tint) {
+function makeGun(kind, tint, variant) {
+  if (variant && SHOP_BUILD[variant]) return SHOP_BUILD[variant]();
   const g = new THREE.Group(), T = gunTint(tint);
   const box = (m, w, h, d, x, y, z, rx = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.x = rx; g.add(b); return b; };
   const cyl = (m, r, l, x, y, z, seg = 8) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, seg), m); c.rotation.x = Math.PI / 2; c.position.set(x, y, z); g.add(c); return c; };
@@ -533,6 +545,168 @@ function addHands(gun, team) {
   };
   hand(u.grip, 1); hand(u.fore, -1);
 }
+
+/* ================= LOJA DE ARMAS (dinheiro salvo no localStorage) ================= */
+const GMX = {
+  wood: new THREE.MeshStandardMaterial({ color: 0x7b4a26, roughness: .6, metalness: .05, flatShading: true }),
+  woodD: new THREE.MeshStandardMaterial({ color: 0x4e2f17, roughness: .65, metalness: .05, flatShading: true }),
+  tan: new THREE.MeshStandardMaterial({ color: 0xb6a579, roughness: .55, metalness: .25, flatShading: true }),
+  olive: new THREE.MeshStandardMaterial({ color: 0x3f4b33, roughness: .55, metalness: .25, flatShading: true }),
+  steel: new THREE.MeshStandardMaterial({ color: 0x3a3e46, roughness: .35, metalness: .85, flatShading: true }),
+  shell: new THREE.MeshStandardMaterial({ color: 0xc23b2a, roughness: .5, flatShading: true }),
+};
+function gunKit(g) {
+  const box = (m, w, h, d, x, y, z, rx = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.x = rx; g.add(b); return b; };
+  const cyl = (m, r, l, x, y, z, seg = 8) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, seg), m); c.rotation.x = Math.PI / 2; c.position.set(x, y, z); g.add(c); return c; };
+  const lens = (r, x, y, z) => cyl(GM.lens, r, .012, x, y, z, 10);
+  const scope = (y, z, len, r) => { cyl(GM.black, r, len, 0, y, z, 10); cyl(GM.black, r * 1.4, .08, 0, y, z - len / 2 + .02, 10); lens(r * 1.25, 0, y, z - len / 2 - .02); lens(r * .8, 0, y, z + len / 2 + .005); box(GM.black, .03, y - .03, .03, 0, (y - .03) / 2 + .03, z + len * .25); box(GM.black, .03, y - .03, .03, 0, (y - .03) / 2 + .03, z - len * .25); };
+  const dot = (y, z) => { box(GM.black, .04, .045, .08, 0, y, z); box(GM.lens, .03, .03, .01, 0, y + .004, z - .045); };
+  const mlok = (z0, n, step, y, half) => { for (let i = 0; i < n; i++) for (const sx of [-1, 1]) box(GM.black, .006, .014, .034, sx * half, y, z0 - i * step); };
+  const flip = (z, y) => { box(GM.black, .05, .012, .03, 0, y, z); box(GM.black, .008, .036, .012, -.016, y + .022, z); box(GM.black, .008, .036, .012, .016, y + .022, z); };
+  return { box, cyl, lens, scope, dot, mlok, flip };
+}
+function gunDone(g, len, grip, fore, butt, flashSize, tint = 0xffd23f) {
+  g.userData = { muzzle: new THREE.Vector3(0, .02, -len), grip: new THREE.Vector3(...grip), fore: new THREE.Vector3(...fore), butt, flash: null, flashSize };
+  const sm = new THREE.SpriteMaterial({ map: FLASH_TEX, color: new THREE.Color(tint).lerp(new THREE.Color(0xffffff), .5), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const fl = new THREE.Sprite(sm); fl.position.set(0, .02, -len - .05); fl.scale.setScalar(.01); g.add(fl); g.userData.flash = fl;
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g;
+}
+const SHOP_BUILD = {
+  barrett() { const g = new THREE.Group(), { box, cyl, scope } = gunKit(g);
+    box(GMX.tan, .075, .12, .7, 0, 0, -.3); box(GM.black, .07, .02, .5, 0, .07, -.3); box(GM.black, .06, .13, .3, 0, -.03, .2, -.06); box(GM.black, .065, .15, .04, 0, -.03, .37, .1);
+    cyl(GM.black, .03, .62, 0, .012, -.97); cyl(GM.gray, .034, .12, 0, .012, -.7); box(GM.black, .075, .06, .16, 0, .012, -1.27); box(GMX.tan, .077, .02, .05, 0, .012, -1.27); box(GMX.tan, .077, .02, .05, 0, .012, -1.2);
+    scope(.135, -.32, .42, .034); box(GM.black, .05, .15, .13, 0, -.13, -.22); box(GM.black, .04, .12, .055, 0, -.1, -.02, .3);
+    for (const s of [-1, 1]) box(GM.black, .012, .24, .012, s * .045, -.13, -.85, s * -.0 + .35 * 0 + .45); box(GM.black, .1, .012, .03, 0, -.03, -.5);
+    return gunDone(g, 1.35, [0, -.1, -.02], [0, -.07, -.62], .42, .6); },
+  awm() { const g = new THREE.Group(), { box, cyl, scope } = gunKit(g);
+    box(GMX.olive, .06, .12, .6, 0, 0, -.25); box(GMX.olive, .06, .075, .35, 0, -.005, -.62); box(GMX.olive, .055, .14, .3, 0, -.02, .2, -.05); box(GM.black, .05, .04, .16, 0, .07, .2); box(GM.black, .06, .15, .035, 0, -.03, .37, .1);
+    cyl(GM.gray, .016, .7, 0, .015, -.92); cyl(GM.black, .028, .12, 0, .015, -1.22); box(GM.black, .036, .01, .08, 0, .045, -1.22);
+    scope(.125, -.25, .4, .032); box(GM.black, .04, .09, .14, 0, -.1, -.22); box(GMX.olive, .04, .13, .055, 0, -.1, -.02, .3);
+    for (const s of [-1, 1]) box(GM.black, .01, .2, .01, s * .04, -.12, -.85, .35);
+    return gunDone(g, 1.28, [0, -.1, -.02], [0, -.05, -.62], .4, .5); },
+  svd() { const g = new THREE.Group(), { box, cyl, lens } = gunKit(g);
+    box(GMX.steel, .06, .09, .42, 0, 0, -.2); box(GM.gray, .056, .02, .38, 0, .055, -.2); box(GMX.wood, .06, .035, .3, 0, .035, .22); box(GMX.wood, .06, .035, .3, 0, -.075, .22); box(GMX.wood, .055, .13, .035, 0, -.02, .38, .08); box(GMX.wood, .052, .03, .12, 0, .065, .15);
+    box(GMX.wood, .066, .07, .34, 0, -.005, -.55); box(GM.gray, .058, .02, .3, 0, .04, -.55); cyl(GM.gray, .014, .5, 0, .015, -.98); cyl(GM.black, .022, .09, 0, .015, -1.22, 6); box(GM.black, .01, .04, .012, 0, .05, -1.12);
+    cyl(GM.black, .022, .26, 0, .1, -.2, 8); cyl(GM.black, .03, .04, 0, .1, -.34, 8); lens(.02, 0, .1, -.365); box(GM.black, .03, .04, .12, 0, .07, -.2);
+    box(GM.black, .04, .12, .08, 0, -.1, -.26, .18); box(GMX.wood, .04, .12, .05, 0, -.1, -.03, .3);
+    return gunDone(g, 1.28, [0, -.1, -.03], [0, -.04, -.55], .38, .45); },
+  smt() { const g = new THREE.Group(), { box, cyl, dot, mlok } = gunKit(g);
+    box(GM.black, .07, .11, .38, 0, 0, -.19); box(GM.dark, .062, .04, .3, 0, .075, -.2); box(GM.black, .052, .07, .16, 0, 0, -.46); cyl(GM.gray, .012, .16, 0, .012, -.6); cyl(GM.black, .02, .05, 0, .012, -.68, 6);
+    box(GM.black, .014, .06, .2, -.03, .02, .14); box(GM.black, .014, .06, .2, .03, .02, .14); box(GM.black, .07, .1, .02, 0, .01, .25);
+    box(GM.black, .04, .16, .06, 0, -.12, -.16, .1); box(GM.black, .04, .12, .05, 0, -.095, -.02, .3); box(GM.black, .035, .1, .04, 0, -.09, -.4, .15);
+    dot(.125, -.16); box(GM.led, .004, .012, .26, .036, .02, -.2); box(GM.led, .004, .012, .26, -.036, .02, -.2); mlok(-.4, 2, .05, -.005, .028);
+    return gunDone(g, .7, [0, -.1, -.02], [0, -.1, -.4], .26, .34); },
+  mp5() { const g = new THREE.Group(), { box, cyl, flip } = gunKit(g);
+    box(GM.black, .06, .1, .3, 0, 0, -.15); box(GM.black, .068, .085, .2, 0, -.005, -.4); for (let i = 0; i < 4; i++) { box(GM.gray, .07, .01, .012, 0, .02, -.33 - i * .045); } cyl(GM.gray, .012, .15, 0, .015, -.58); cyl(GM.gray, .02, .02, 0, .015, -.64, 8); box(GM.gray, .008, .035, .012, 0, .055, -.62);
+    box(GM.black, .014, .014, .22, -.025, .02, .14); box(GM.black, .014, .014, .22, .025, .02, .14); box(GM.black, .06, .09, .03, 0, 0, .27);
+    box(GM.black, .036, .11, .055, 0, -.1, -.2, .15); box(GM.black, .036, .09, .055, 0, -.19, -.23, .55); box(GM.black, .04, .12, .05, 0, -.1, -.01, .3); flip(-.03, .06); box(GM.gray, .03, .04, .03, 0, .065, -.02);
+    return gunDone(g, .67, [0, -.1, -.01], [0, -.07, -.4], .28, .34); },
+  uzi() { const g = new THREE.Group(), { box, cyl } = gunKit(g);
+    box(GMX.steel, .066, .1, .34, 0, 0, -.17); box(GM.gray, .072, .016, .34, 0, .055, -.17); cyl(GMX.steel, .024, .16, 0, .015, -.43); cyl(GM.gray, .012, .1, 0, .015, -.56);
+    box(GMX.steel, .04, .2, .06, 0, -.16, -.1); box(GM.black, .046, .06, .075, 0, -.07, -.1);
+    box(GM.gray, .01, .01, .22, -.03, .02, .13); box(GM.gray, .01, .01, .22, .03, .02, .13); box(GM.gray, .07, .07, .012, 0, .02, .24);
+    box(GM.black, .035, .08, .04, 0, -.07, -.34, .1); box(GM.black, .01, .03, .01, 0, .08, -.35); box(GM.black, .03, .02, .02, 0, .07, -.02);
+    return gunDone(g, .6, [0, -.08, -.1], [0, -.07, -.34], .24, .3); },
+  ar16() { const g = new THREE.Group(), { box, cyl, dot, mlok } = gunKit(g);
+    box(GM.dark, .066, .07, .42, 0, .03, -.2); box(GM.black, .06, .07, .28, 0, -.03, -.1); box(GM.black, .062, .07, .34, 0, .005, -.58); mlok(-.45, 5, .06, .005, .032);
+    cyl(GM.gray, .012, .2, 0, .015, -.85); cyl(GM.black, .022, .07, 0, .015, -.97, 6); box(GM.black, .01, .05, .012, 0, .07, -.78);
+    box(GM.black, .05, .08, .26, 0, -.01, .15); box(GM.black, .055, .11, .03, 0, -.02, .29, .1); box(GM.black, .04, .13, .06, 0, -.11, -.15, .1); box(GM.black, .04, .12, .05, 0, -.09, -.01, .3);
+    dot(.12, -.15); box(GM.black, .03, .015, .04, 0, .075, .02);
+    return gunDone(g, 1.0, [0, -.1, -.01], [0, -.04, -.58], .31, .36); },
+  ak47() { const g = new THREE.Group(), { box, cyl } = gunKit(g);
+    box(GMX.steel, .06, .09, .36, 0, 0, -.18); box(GM.gray, .056, .02, .34, 0, .055, -.18); box(GMX.wood, .064, .065, .28, 0, -.012, -.5); box(GMX.wood, .052, .02, .22, 0, .035, -.52); cyl(GM.gray, .013, .3, 0, .04, -.58);
+    cyl(GM.gray, .013, .2, 0, .012, -.8); cyl(GM.black, .02, .08, 0, .012, -.93, 6); box(GM.black, .03, .04, .05, 0, .025, -.76); box(GM.black, .01, .06, .012, 0, .05, -.88);
+    box(GMX.wood, .052, .12, .28, 0, -.02, .17, -.06); box(GM.black, .054, .13, .02, 0, -.03, .32, .1);
+    box(GM.black, .04, .1, .06, 0, -.095, -.25, .3); box(GM.black, .04, .1, .06, 0, -.185, -.29, .62); box(GMX.wood, .04, .12, .05, 0, -.1, -.03, .3);
+    return gunDone(g, .98, [0, -.1, -.03], [0, -.04, -.5], .32, .36); },
+  m16() { const g = new THREE.Group(), { box, cyl, flip } = gunKit(g);
+    box(GM.black, .06, .09, .34, 0, 0, -.15); box(GM.black, .03, .04, .3, 0, .075, -.12); box(GM.gray, .03, .01, .04, 0, .098, .0);
+    box(GM.black, .068, .07, .36, 0, -.005, -.52); for (let i = 0; i < 5; i++) box(GM.gray, .07, .008, .012, 0, .03, -.38 - i * .06);
+    cyl(GM.gray, .012, .18, 0, .012, -.85); cyl(GM.black, .022, .08, 0, .012, -.96, 6); box(GM.black, .014, .07, .014, 0, .05, -.8);
+    box(GM.black, .05, .1, .3, 0, -.02, .18, -.05); box(GM.black, .055, .12, .03, 0, -.02, .33, .1); box(GM.black, .04, .11, .06, 0, -.1, -.17, .05); box(GM.black, .04, .12, .05, 0, -.09, -.01, .3);
+    return gunDone(g, 1.02, [0, -.1, -.01], [0, -.04, -.52], .33, .36); },
+  aa12() { const g = new THREE.Group(), { box, cyl } = gunKit(g);
+    box(GM.black, .08, .12, .5, 0, 0, -.25); box(GM.gray, .042, .015, .5, 0, .07, -.25); cyl(GM.black, .036, .32, 0, .02, -.7); cyl(GM.gray, .04, .06, 0, .02, -.9);
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .075, 14), GMX.olive); drum.rotation.z = Math.PI / 2; drum.position.set(0, -.13, -.28); g.add(drum); box(GM.black, .06, .05, .12, 0, -.075, -.28);
+    box(GM.black, .04, .11, .045, 0, -.1, -.52); box(GM.black, .06, .13, .28, 0, -.02, .2, -.05); box(GM.black, .062, .14, .03, 0, -.03, .35, .1); box(GM.black, .04, .12, .05, 0, -.1, -.03, .3);
+    box(GM.black, .014, .04, .02, 0, .09, -.02); box(GM.black, .01, .035, .01, 0, .095, -.86); box(GM.led, .004, .012, .3, .041, .02, -.25);
+    return gunDone(g, .98, [0, -.1, -.03], [0, -.1, -.52], .36, .6); },
+  rem800() { const g = new THREE.Group(), { box, cyl } = gunKit(g);
+    box(GMX.steel, .066, .1, .3, 0, 0, -.15); box(GM.black, .02, .012, .1, .035, .01, -.12); cyl(GMX.steel, .022, .72, 0, .03, -.66); cyl(GMX.steel, .018, .56, 0, -.02, -.7); box(GMX.wood, .074, .07, .24, 0, -.025, -.6); cyl(GM.gray, .022, .02, 0, -.02, -.99); box(GM.gray, .01, .016, .01, 0, .06, -1.0);
+    box(GMX.wood, .056, .13, .36, 0, -.03, .2, -.08); box(GM.black, .058, .14, .025, 0, -.04, .38, .1); box(GMX.wood, .05, .09, .07, 0, -.07, -.03, .25);
+    return gunDone(g, 1.03, [0, -.08, -.02], [0, -.045, -.6], .38, .5); },
+  m4s() { const g = new THREE.Group(), { box, cyl, flip } = gunKit(g);
+    box(GM.dark, .07, .11, .34, 0, 0, -.17); box(GM.black, .02, .04, .03, 0, .08, -.03); box(GM.black, .03, .02, .03, 0, .075, -.06); cyl(GM.black, .02, .5, 0, .03, -.6); cyl(GM.black, .018, .5, 0, -.02, -.6); box(GM.black, .066, .066, .2, 0, -.01, -.55); box(GM.black, .01, .035, .01, 0, .06, -.93); cyl(GM.gray, .026, .04, 0, .03, -.87);
+    box(GM.black, .05, .1, .26, 0, -.01, .17); box(GM.black, .054, .12, .03, 0, -.02, .31, .1); box(GM.black, .04, .12, .05, 0, -.1, -.02, .3);
+    for (let i = 0; i < 4; i++) cyl(GMX.shell, .014, .06, .044, -.005, -.04 - i * .07, 8);
+    return gunDone(g, .97, [0, -.1, -.02], [0, -.045, -.55], .34, .55); },
+};
+
+const SHOP_ITEMS = [
+  { id: 'barrett', cls: 0, n: 'Barrett M82', price: 6000, d: 'Fuzil anti-material .50. Enorme, com freio de boca.' },
+  { id: 'awm', cls: 0, n: 'AWM', price: 3500, d: 'Accuracy International AWM. Preciso e silencioso.' },
+  { id: 'svd', cls: 0, n: 'Dragunov SVD', price: 1500, d: 'Atirador designado russo com coronha vazada.' },
+  { id: 'smt', cls: 1, n: 'SMT', price: 2500, d: 'Submetralhadora compacta e moderna com red dot.' },
+  { id: 'mp5', cls: 1, n: 'MP5', price: 1500, d: 'A clássica alemã, precisa e controlável.' },
+  { id: 'uzi', cls: 1, n: 'UZI', price: 800, d: 'Pequena, rápida e barata.' },
+  { id: 'ar16', cls: 2, n: 'AR-16', price: 3500, d: 'Fuzil moderno com trilhos M-LOK e red dot.' },
+  { id: 'ak47', cls: 2, n: 'AK-47', price: 2200, d: 'Lendário, coronha de madeira e pente curvo.' },
+  { id: 'm16', cls: 2, n: 'M-16', price: 1200, d: 'Clássico com alça de transporte e cano longo.' },
+  { id: 'aa12', cls: 3, n: 'AA-12', price: 4000, d: 'Shotgun automática com tambor grande.' },
+  { id: 'rem800', cls: 3, n: 'Remington 800', price: 1000, d: 'Pump-action com coronha de madeira.' },
+  { id: 'm4s', cls: 3, n: 'M4', price: 2200, d: 'Shotgun tática semiautomática.' },
+];
+const SHOP_CLS = ['SNIPERS', 'SMGS', 'RIFLES', 'SHOTGUNS'], SHOP_BASE = ['Paint Sniper (padrão)', 'Paint SMG (padrão)', 'Paint Rifle (padrão)', 'Paint Shotgun (padrão)'];
+const SHOP = {
+  key: 'pb_shop_v1', s: { money: 1000, owned: [], equip: [null, null, null, null] },
+  load() { try { const r = JSON.parse(localStorage.getItem(this.key) || 'null'); if (r && typeof r === 'object') { this.s.money = Math.max(0, Math.floor(Number(r.money)) || 0); this.s.owned = Array.isArray(r.owned) ? r.owned.filter(id => SHOP_ITEMS.some(i => i.id === id)) : []; this.s.equip = [0, 1, 2, 3].map(c => { const id = r.equip && r.equip[c]; return id && this.s.owned.includes(id) && SHOP_ITEMS.find(i => i.id === id).cls === c ? id : null; }); } else this.save(); } catch (e) {} },
+  save() { try { localStorage.setItem(this.key, JSON.stringify(this.s)); } catch (e) {} this.paint(); },
+  paint() { const t = '💰 ' + this.s.money.toLocaleString('pt-BR'); for (const id of ['cash', 'menuCash', 'shopCash']) { const e = document.getElementById(id); if (e) e.textContent = t; } },
+  earn(n, why) { n = Math.floor(n); if (!(n > 0)) return; this.s.money += n; this.save(); if (why) toast(`+${n} 💰 ${why}`, 900); },
+  has(id) { return this.s.owned.includes(id); },
+  buy(id) { const it = SHOP_ITEMS.find(i => i.id === id); if (!it || this.has(id) || this.s.money < it.price) return false; this.s.money -= it.price; this.s.owned.push(id); this.s.equip[it.cls] = id; this.save(); return true; },
+  equip(cls, id) { if (id && !this.has(id)) return; this.s.equip[cls] = id || null; this.save(); },
+  variant(cls) { return this.s.equip[cls] || null; },
+};
+SHOP.load();
+(function () { const c = document.createElement('div'); c.id = 'cash'; $('hud').appendChild(c); const m = document.createElement('div'); m.id = 'menuCash'; m.className = 'note'; m.style.cssText = 'font-size:18px;opacity:1;font-weight:800;color:#ffd23f;margin:4px'; $('menu').insertBefore(m, $('bCreate')); SHOP.paint(); })();
+
+const shopThumbs = {};
+function shopMakeThumbs() {
+  if (shopThumbs._done) return;
+  try {
+    const cv = document.createElement('canvas'), r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    r.setSize(360, 170, false); r.setPixelRatio(1); r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
+    const sc = new THREE.Scene(), pm = new THREE.PMREMGenerator(r), es = new THREE.Scene();
+    es.add(new THREE.Mesh(new THREE.SphereGeometry(20, 16, 12), new THREE.MeshBasicMaterial({ side: THREE.BackSide, map: cTex(4, 64, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#dfe8ff'); gr.addColorStop(.5, '#8a8fa8'); gr.addColorStop(1, '#2a2833'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }) })));
+    sc.environment = pm.fromScene(es, 0).texture; sc.add(new THREE.HemisphereLight(0xffffff, 0x445566, .8)); const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(3, 4, 2); sc.add(dl);
+    const cam = new THREE.PerspectiveCamera(22, 360 / 170, .1, 50), snap = (key, g) => {
+      sc.add(g); g.rotation.y = .0; const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
+      const fit = Math.max(sz.z / (2 * Math.tan(cam.fov * Math.PI / 360) * cam.aspect), sz.y / (2 * Math.tan(cam.fov * Math.PI / 360))) * 1.18 + sz.x / 2;
+      cam.position.set(c.x + fit, c.y + sz.y * .05, c.z); cam.lookAt(c); r.render(sc, cam); shopThumbs[key] = cv.toDataURL('image/png'); sc.remove(g);
+    };
+    for (let k = 0; k < 4; k++) snap('base' + k, makeGun(k, 0));
+    for (const it of SHOP_ITEMS) snap(it.id, SHOP_BUILD[it.id]());
+    pm.dispose(); r.dispose(); r.forceContextLoss(); shopThumbs._done = true;
+  } catch (e) { console.warn('Miniaturas da loja indisponíveis', e); shopThumbs._done = true; }
+}
+let shopTab = 0;
+function renderShop() {
+  const tabs = $('shopTabs'), grid = $('shopGrid'); tabs.textContent = ''; grid.textContent = '';
+  SHOP_CLS.forEach((n, i) => { const b = document.createElement('button'); b.className = 'btn small' + (i === shopTab ? ' sel' : ''); b.textContent = n; b.onclick = () => { shopTab = i; AUD.click(); renderShop(); }; tabs.appendChild(b); });
+  const card = (key, name, desc, price, owned, equipped, onAct, canBuy) => {
+    const c = document.createElement('div'); c.className = 'scard' + (equipped ? ' eq' : ''); const im = document.createElement('img'); if (shopThumbs[key]) im.src = shopThumbs[key]; im.alt = name; c.appendChild(im);
+    const h = document.createElement('b'); h.textContent = name; c.appendChild(h); const p = document.createElement('div'); p.className = 'note'; p.textContent = desc; c.appendChild(p);
+    const b = document.createElement('button'); b.className = 'btn small'; b.textContent = equipped ? 'EQUIPADA ✓' : owned ? 'EQUIPAR' : `COMPRAR · 💰 ${price.toLocaleString('pt-BR')}`; b.disabled = !owned && !canBuy; b.onclick = onAct; c.appendChild(b); grid.appendChild(c);
+  };
+  card('base' + shopTab, SHOP_BASE[shopTab], 'Arma inicial, grátis.', 0, true, !SHOP.variant(shopTab), () => { SHOP.equip(shopTab, null); AUD.click(); renderShop(); }, true);
+  SHOP_ITEMS.filter(i => i.cls === shopTab).forEach(it => card(it.id, it.n, it.d, it.price, SHOP.has(it.id), SHOP.variant(shopTab) === it.id, () => { if (SHOP.has(it.id)) SHOP.equip(shopTab, it.id); else if (!SHOP.buy(it.id)) return; AUD.click(); renderShop(); }, SHOP.s.money >= it.price));
+  SHOP.paint();
+}
+let shopBack = 'menu';
+function openShop(from) { shopBack = from; shopMakeThumbs(); renderShop(); show('shop'); }
+$('bShop').onclick = () => openShop('menu'); $('bShopL').onclick = () => openShop('lobby');
+$('bShopCl').onclick = () => hide('shop');
 
 /* ================= AVATAR LOW POLY ================= */
 const _S = new THREE.Vector3(), _H = new THREE.Vector3(), _D = new THREE.Vector3(), _E = new THREE.Vector3(), _P = new THREE.Vector3(), _DN = new THREE.Vector3(), _Y = new THREE.Vector3(0, -1, 0), _EU = new THREE.Euler();
@@ -861,7 +1035,7 @@ $('bSwitch').onclick = () => { const nt = 1 - NET.team, n = teamList(nt).length;
 
 /* ================= PARTIDA ================= */
 function spawnFor(p) { const lst = teamList(p.team), i = Math.max(0, lst.findIndex(q => q.id === p.id)), n = lst.length; return { x: (i - (n - 1) / 2) * 3, z: p.team === 0 ? -ARENA + 2.2 : ARENA - 2.2, yaw: p.team === 0 ? Math.PI : 0 }; }
-function mySetGun(i) { ME.gSel = false; ME.w = i; ME.aimOn = false; ME.zoom2 = false; if (vmGun) vm.remove(vmGun); vmGun = makeGun(i, TEAM_COL[NET.team]); addHands(vmGun, NET.team); vmGun.traverse(o => { o.castShadow = false; }); vmGun.scale.setScalar(.78); vm.add(vmGun); vm.position.set(.22, -.2, -.38); ME.reloading = 0; NET.send('wp', { w: i }); updateHud(); AUD.click(); }
+function mySetGun(i) { ME.gSel = false; ME.w = i; ME.aimOn = false; ME.zoom2 = false; if (vmGun) vm.remove(vmGun); vmGun = makeGun(i, TEAM_COL[NET.team], SHOP.variant(i)); addHands(vmGun, NET.team); vmGun.traverse(o => { o.castShadow = false; }); vmGun.scale.setScalar(.78); vm.add(vmGun); vm.position.set(.22, -.2, -.38); ME.reloading = 0; NET.send('wp', { w: i }); updateHud(); AUD.click(); }
 $('bStart').onclick = () => { if (!isHost() || NET.started) return; NET.send('start', { m: NET.mode, r: NET.rounds, g: NET.gm }); };
 function rxStart(m) { if (!Number.isFinite(m.seed)) return; if (NET.started) { if (G.phase !== 'over') return; stopMatch(); hide('over'); } NET.mode = clamp(m.m | 0, 1, 4); NET.rounds = clamp(m.r | 0, 1, 9) || 3; NET.gm = clamp(m.g | 0, 0, 3); beginMatch(m.seed); }
 const GM_NAME = ['Clássico', 'Nocaute', 'Infecção', 'Barra Bandeira'];
@@ -910,7 +1084,7 @@ function rxEnd(m) {
 function rxOver(m) {
   if (!NET.started) return; G.phase = 'over'; $('banner').textContent = ''; G.score = [m.s[0] | 0, m.s[1] | 0]; if (document.pointerLockElement) document.exitPointerLock();
   const w = m.w, st = Array.isArray(m.st) ? m.st : [], my = st.find(x => x.id === NET.id), mine = my && my.t === w;
-  $('overT').innerHTML = w < 0 ? 'EMPATE' : `<span style="color:#${TEAM_COL[w].toString(16).padStart(6, '0')}">EQUIPE ${TEAM_NAME[w]} VENCEU!</span><br><small>${mine ? '🏆 VOCÊ GANHOU' : 'Você perdeu'}</small>`; $('overS').textContent = `${G.score[0]} x ${G.score[1]}`;
+  $('overT').innerHTML = w < 0 ? 'EMPATE' : `<span style="color:#${TEAM_COL[w].toString(16).padStart(6, '0')}">EQUIPE ${TEAM_NAME[w]} VENCEU!</span><br><small>${mine ? '🏆 VOCÊ GANHOU' : 'Você perdeu'}</small>`; $('overS').textContent = `${G.score[0]} x ${G.score[1]}`; SHOP.earn(mine ? 300 : 75, mine ? 'vitória' : 'participação');
   const box = $('overStats'); box.textContent = ''; st.slice().sort((a, b) => b.k - a.k).forEach(x => { const d = document.createElement('div'); d.style.color = '#' + TEAM_COL[x.t === 1 ? 1 : 0].toString(16).padStart(6, '0'); d.textContent = `${clean(x.n)} — ${x.k | 0} abates · ${x.d | 0} mortes · ${x.hs | 0} HS` + (G.gm === 3 ? ` · ${x.c | 0} 🚩` : ''); box.appendChild(d); });
   show('over');
 }
@@ -986,13 +1160,14 @@ function screenSplat(team, n) {
 function rxHit(m) {
   const d = clamp(Number(m.d) || 0, 0, 400), tp = NET.players.get(m.to), src = NET.players.get(m.i);
   if (tp && tp.id !== NET.id) { tp.hp = clamp(Number(m.hp) || 0, 0, 100); if (tp.av && src) tp.av.addPaint(src.team, Math.ceil(d / 12)); }
-  if (m.i === NET.id) { const he = $('hit'); he.className = 'on' + (m.hs ? ' hs' : ''); setTimeout(() => he.className = '', 120); AUD.hit(); }
+  if (m.i === NET.id) { SHOP.earn(m.hs ? 8 : 5); const he = $('hit'); he.className = 'on' + (m.hs ? ' hs' : ''); setTimeout(() => he.className = '', 120); AUD.hit(); }
   if (m.to === NET.id) { ME.healing = 0; ME.hp = clamp(Number(m.hp) || 0, 0, 100); $('dmg').style.opacity = 1; setTimeout(() => $('dmg').style.opacity = 0, 80); AUD.hurt(); if (src) screenSplat(src.team, Math.min(6, 1 + Math.ceil(d / 18))); updateHud(); }
 }
 function rxDead(m) { markDead(m.i, m.by, m.hs); if (Array.isArray(m.kl)) G.kills = [m.kl[0] | 0, m.kl[1] | 0]; }
 function markDead(id, by, hs) {
   const p = NET.players.get(id), k = NET.players.get(by); if (!p) return; p.alive = false; p.deadT = 0;
   if (id === NET.id) { ME.alive = false; ME.hp = 0; ME.respT = G.gm === 2 || G.gm === 3 ? 3 : G.gm === 0 ? 4 : 0; G.spec = null; ME.aimOn = false; G.mouse = false; screenSplat(1 - NET.team, 5); }
+  if (by === NET.id && id !== NET.id && p.team !== NET.team) SHOP.earn(hs ? 150 : 100, hs ? 'abate na cabeça' : 'abate');
   feed(`${k ? tc(k.team, k.n) : '?'} 🎯${hs ? ' 💀' : ''} ${tc(p.team, p.n)}`);
 }
 function respawnMe(m) {
