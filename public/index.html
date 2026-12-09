@@ -79,7 +79,7 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
 #scope svg{position:absolute;left:50%;top:50%;width:100vh;height:100vh;transform:translate(-50%,-50%)}
 #roundRow{margin-top:4px}
 #spec{position:absolute;bottom:80px;left:0;right:0;text-align:center;font-size:20px;text-shadow:0 2px 0 #000}
-#pause,#over{background:rgba(0,0,0,.72);z-index:30}
+#pause,#over,#controlsPanel{background:rgba(0,0,0,.88);z-index:30} #controlsPanel{overflow-y:auto;padding:22px 12px;justify-content:flex-start} .controlGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;width:min(760px,94vw);margin:14px auto}.controlRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;background:rgba(255,255,255,.07);border:1px solid #51477d;border-radius:9px}.controlRow span{font-size:14px}.keyBtn{min-width:105px;padding:8px 10px;background:#211d40;color:#ffd23f;border:2px solid #ffd23f;border-radius:8px;font-weight:800;cursor:pointer}
 #over h2{font-size:clamp(30px,6vw,64px);margin-bottom:14px}
 #voicebtn{position:absolute;left:20px;top:10px;font-size:12px;opacity:.85;text-shadow:0 1px 0 #000}
 </style>
@@ -100,10 +100,11 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
   <div><input id="codeIn" maxlength="4" placeholder="CÓDIGO" style="display:inline-block;width:140px;text-transform:uppercase"><button class="btn small" id="bJoin">Entrar</button></div>
   <button class="btn" id="bSearch">Procurar Partida</button>
   <button class="btn" id="bRank">🏆 Ranking</button>
+  <button class="btn" id="bControls">⌨ Controles</button>
   <div id="rooms"></div>
   <details id="srv" style="display:none"><summary class="note" style="cursor:pointer">⚙ Servidor</summary><input id="srvIn" placeholder="https://paintball.seunome.workers.dev" autocomplete="off" spellcheck="false"><div class="note">Só precisa preencher se você abriu o jogo fora do endereço do servidor.</div></details>
   <div id="netMsg"></div>
-  <div class="note">WASD mover · Shift correr · Espaço pular · Mouse ou K atira · Botão direito ou L mira · R recarregar · 1-4 armas · V voz</div>
+  <div class="note">Controles configuráveis no botão CONTROLES · Mouse para olhar e atirar</div>
 </div>
 
 <div id="lobby" class="layer center">
@@ -127,6 +128,13 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
 <div id="touch"><div id="tlook"></div><div id="joy"><div id="knob"></div></div>
   <button class="tb" id="tFire">FOGO</button><button class="tb" id="tAim">MIRA</button><button class="tb" id="tJump">PULAR</button><button class="tb" id="tRel">⟳</button><button class="tb" id="tGr">💣</button><button class="tb" id="tMed">✚</button><button class="tb" id="tWep">ARMA</button><button class="tb" id="tSpr">CORRER</button><button class="tb" id="tCrouch">AGACHAR</button><button class="tb" id="tVoice">🎤</button><button class="tb" id="tPause">☰</button></div>
 <div id="rank" class="layer center" style="z-index:25;background:rgba(5,5,20,.94)"><h1 class="t" style="font-size:44px">RANKING</h1><div id="rankList" style="width:min(480px,92vw);max-height:60vh;overflow:auto;margin:12px"></div><button class="btn" id="bRankClose">Fechar</button></div>
+<div id="controlsPanel" class="layer center">
+  <h1 class="t" style="font-size:42px">CONTROLES</h1>
+  <div class="note">Clique em uma tecla e pressione a nova tecla. As alterações ficam salvas neste dispositivo.</div>
+  <div id="controlGrid" class="controlGrid"></div>
+  <button class="btn small" id="bControlsReset">Restaurar padrão</button>
+  <button class="btn" id="bControlsClose">Voltar</button>
+</div>
 <div id="pause" class="layer center"><h1 class="t" style="font-size:48px">PAUSA</h1><div class="note" style="margin:8px">O jogo continua rolando online.</div><button class="btn" id="bResume">Continuar</button><button class="btn" id="bQuit">Sair da Partida</button></div>
 <div id="over" class="layer center"><h2 id="overT"></h2><div id="overS" style="margin-bottom:18px;font-size:22px"></div><div id="overStats" style="margin-bottom:14px;font-size:15px;max-width:92vw"></div><button class="btn" id="bBack">Voltar à Sala</button></div>
 
@@ -571,6 +579,47 @@ function updateBalls(dt) {
 const NET = { on: false, id: Math.random().toString(36).slice(2, 10), name: '', code: '', team: -1, mode: 2, joinT: 0, sb: null, ch: null, lobby: null, lobbyReady: false, ready: false, started: false, players: new Map(), hostId: null, searching: false, rounds: 3, gm: 0 };
 const G = { phase: 'menu', round: 0, score: [0, 0], kills: [0, 0], phaseT: 0, locked: false, keys: {}, mouse: false, aim: false, feed: [], sendT: 0, spec: null, lastEnd: 0, gm: 0, caps: [0, 0], flag: [null, null] };
 const ME = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0, hp: 100, alive: true, w: 2, ammo: [], reloading: 0, cd: 0, ground: true, kick: 0, spawn: 0, jailed: false };
+
+/* ================= CONTROLES REMAPEÁVEIS ================= */
+const CONTROL_DEFAULTS = {
+  forward:'KeyW', back:'KeyS', left:'KeyA', right:'KeyD',
+  sprint:'ShiftLeft', jump:'Space', crouch:'KeyC',
+  fire:'KeyK', aim:'KeyL', reload:'KeyR', grenade:'KeyG', medkit:'KeyH',
+  weapon1:'Digit1', weapon2:'Digit2', weapon3:'Digit3', weapon4:'Digit4',
+  weapon5:'Digit5', voice:'KeyV'
+};
+const CONTROL_NAMES = {
+  forward:'Mover para frente', back:'Mover para trás', left:'Mover para esquerda', right:'Mover para direita',
+  sprint:'Correr', jump:'Pular', crouch:'Agachar', fire:'Atirar (teclado)',
+  aim:'Mirar (teclado)', reload:'Recarregar', grenade:'Granada', medkit:'Kit médico',
+  weapon1:'Arma 1', weapon2:'Arma 2', weapon3:'Arma 3', weapon4:'Arma 4',
+  weapon5:'Granada / arma 5', voice:'Microfone / voz'
+};
+const loadControls = () => { try { return { ...CONTROL_DEFAULTS, ...JSON.parse(localStorage.getItem('pb_controls') || '{}') }; } catch(e) { return { ...CONTROL_DEFAULTS }; } };
+let CONTROLS = loadControls(), waitingControl = null;
+const controlLabel = code => {
+  if (!code) return '—';
+  if (code === 'Space') return 'ESPAÇO';
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code === 'ShiftLeft' || code === 'ShiftRight') return 'SHIFT';
+  if (code.startsWith('Arrow')) return code.replace('Arrow','Seta ');
+  return code.replace('Left',' E').replace('Right',' D');
+};
+const controlDown = (name) => !!G.keys[CONTROLS[name]];
+function renderControls() {
+  const grid = $('controlGrid'); if (!grid) return; grid.textContent = '';
+  for (const [name, label] of Object.entries(CONTROL_NAMES)) {
+    const row = document.createElement('div'); row.className = 'controlRow';
+    const txt = document.createElement('span'); txt.textContent = label;
+    const b = document.createElement('button'); b.className = 'keyBtn';
+    b.textContent = waitingControl === name ? 'Pressione...' : controlLabel(CONTROLS[name]);
+    b.onclick = () => { waitingControl = name; renderControls(); };
+    row.append(txt,b); grid.appendChild(row);
+  }
+}
+function saveControls() { try { localStorage.setItem('pb_controls', JSON.stringify(CONTROLS)); } catch(e) {} }
+
 const vm = new THREE.Group(); camera.add(vm); let vmGun = null; const root = new THREE.Group(); scene.add(root);
 const isHost = () => NET.hostId === NET.id;
 const sorted = () => [...NET.players.values()].sort((a, b) => a.j - b.j || (a.id < b.id ? -1 : 1));
@@ -949,25 +998,54 @@ if (IS_TOUCH) {
 }
 document.addEventListener('pointerlockchange', () => { if (IS_TOUCH) return; G.locked = document.pointerLockElement === canvas; if (!G.locked && NET.started && G.phase !== 'over' && !$('lobby').classList.contains('on')) show('pause'); else hide('pause'); });
 $('bResume').onclick = () => { hide('pause'); requestLock(); };
-document.body.addEventListener('touchmove', e => { if (NET.started && IS_TOUCH && !$('pause').classList.contains('on')) e.preventDefault(); }, { passive: false }); $('bQuit').onclick = () => { hide('pause'); NET.leave(); };
-addEventListener('mousemove', e => { if (!G.locked || !NET.started) return; const z = camera.fov / 75; ME.yaw -= e.movementX * .0022 * z; ME.pitch = clamp(ME.pitch - e.movementY * .0022 * z, -1.45, 1.45); });
-addEventListener('mousedown', e => { if (!G.locked) return; if (e.button === 0) G.mouse = true; if (e.button === 2 && !ME.gSel) { ME.aimOn = true; AUD.click(); } });
-addEventListener('mouseup', e => { if (e.button === 0) G.mouse = false; if (e.button === 2) ME.aimOn = false; });
-addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('wheel', e => { if (!G.locked || !ME.alive) return; if (ME.aimOn && ME.w === 0) { ME.zoom2 = e.deltaY < 0; AUD.click(); return; } { const n = ((ME.gSel ? 4 : ME.w) + (e.deltaY > 0 ? 1 : 4)) % 5; n === 4 ? selectGren() : mySetGun(n); } });
+$('bControls').onclick = () => { waitingControl = null; renderControls(); show('controlsPanel'); };
+$('bControlsClose').onclick = () => { waitingControl = null; hide('controlsPanel'); };
+$('bControlsReset').onclick = () => { CONTROLS = { ...CONTROL_DEFAULTS }; saveControls(); waitingControl = null; renderControls(); };
+// Captura a tecla escolhida no menu antes dos atalhos do jogo.
+document.addEventListener('keydown', e => {
+  if (!waitingControl) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.repeat) return;
+  if (e.code === 'Escape') {
+    waitingControl = null;
+    renderControls();
+    return;
+  }
+  if (!e.code || e.code === 'Unidentified') return;
+  const duplicate = Object.entries(CONTROLS).find(([name, code]) => name !== waitingControl && code === e.code);
+  if (duplicate) {
+    const note = document.querySelector('#controlsPanel .note');
+    if (note) note.textContent = `A tecla ${controlLabel(e.code)} já está sendo usada por ${CONTROL_NAMES[duplicate[0]]}. Escolha outra.`;
+    waitingControl = null;
+    renderControls();
+    return;
+  }
+  CONTROLS[waitingControl] = e.code;
+  waitingControl = null;
+  saveControls();
+  renderControls();
+}, true);
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') return; if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (e.repeat) return; G.keys[e.code] = true;
-  if (NET.on && e.code === 'KeyV') { VOICE.key(); return; }
-  if (!NET.started || !G.locked) return;
-  if (e.code === 'KeyK') G.mouse = true;
-  if (e.code === 'KeyL' && ME.alive && !ME.gSel) { ME.aimOn = true; AUD.click(); }
-  if (/^Digit[1-5]$/.test(e.code) && ME.alive) { const n = Number(e.code[5]) - 1; n === 4 ? selectGren() : mySetGun(n); }
-  if (e.code === 'KeyR' && ME.alive) startReload();
-  if (e.code === 'KeyG' && ME.alive) throwGrenade();
-  if (e.code === 'KeyH' && ME.alive) useMedkit();
-  if (!ME.alive && (e.code === 'Space' || e.code === 'KeyE')) { G.spec = null; G.specSkip = 1; }
+  if (e.target.tagName === 'INPUT' || waitingControl) return;
+  if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return; G.keys[e.code] = true;
+  if (!NET.started || !G.locked) {
+    if (NET.on && e.code === CONTROLS.voice) VOICE.key();
+    return;
+  }
+  if (e.code === CONTROLS.fire) G.mouse = true;
+  if (e.code === CONTROLS.aim && ME.alive && !ME.gSel) { ME.aimOn = true; AUD.click(); }
+  const weaponKeys = ['weapon1','weapon2','weapon3','weapon4','weapon5'];
+  const wi = weaponKeys.findIndex(k => e.code === CONTROLS[k]);
+  if (wi >= 0 && ME.alive) { wi === 4 ? selectGren() : mySetGun(wi); }
+  if (e.code === CONTROLS.reload && ME.alive) startReload();
+  if (e.code === CONTROLS.grenade && ME.alive) throwGrenade();
+  if (e.code === CONTROLS.medkit && ME.alive) useMedkit();
+  if (NET.on && e.code === CONTROLS.voice) VOICE.key();
+  if (!ME.alive && (e.code === CONTROLS.jump || e.code === 'KeyE')) { G.spec = null; G.specSkip = 1; }
 });
-addEventListener('keyup', e => { G.keys[e.code] = false; if (e.code === 'KeyK') G.mouse = false; if (e.code === 'KeyL') ME.aimOn = false; });
+addEventListener('keyup', e => { G.keys[e.code] = false; if (e.code === CONTROLS.fire) G.mouse = false; if (e.code === CONTROLS.aim) ME.aimOn = false; });
 addEventListener('blur', () => { G.keys = {}; G.mouse = false; });
 
 /* ================= LOOP ================= */
@@ -986,13 +1064,13 @@ function tickGame(dt) {
   if (ME.inv > 0) ME.inv -= dt;
   const can = G.phase === 'fight';
   if (ME.alive) {
-    const k = G.keys; let fw = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), st = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
+    const k = G.keys; let fw = (controlDown('forward') ? 1 : 0) - (controlDown('back') ? 1 : 0), st = (controlDown('right') ? 1 : 0) - (controlDown('left') ? 1 : 0);
     if (IS_TOUCH && (Math.abs(TOUCH.jx) > .08 || Math.abs(TOUCH.jy) > .08)) { fw = -TOUCH.jy; st = TOUCH.jx; }
-    const want = fw || st, frozen = G.phase === 'count' || G.phase === 'end' || ME.jailed, run = (k.ShiftLeft || TOUCH.sprint) && fw > .3;
-    ME.crouch = !!(k.KeyC || TOUCH.crouch) && !ME.jailed; const spd = (run && !ME.crouch ? 7 : 5) * (ME.crouch ? .5 : 1) * (ME.aimOn ? .55 : 1) * (G.phase === 'end' ? 0 : 1);
+    const want = fw || st, frozen = G.phase === 'count' || G.phase === 'end' || ME.jailed, run = (controlDown('sprint') || TOUCH.sprint) && fw > .3;
+    ME.crouch = !!(controlDown('crouch') || TOUCH.crouch) && !ME.jailed; const spd = (run && !ME.crouch ? 7 : 5) * (ME.crouch ? .5 : 1) * (ME.aimOn ? .55 : 1) * (G.phase === 'end' ? 0 : 1);
     let ax = 0, az = 0; if (want && !frozen) { const l = Math.hypot(fw, st), f = fw / l, s2 = st / l, sy = Math.sin(ME.yaw), cy = Math.cos(ME.yaw); ax = (-sy * f + cy * s2) * spd; az = (-cy * f - sy * s2) * spd; }
     const kk = 1 - Math.exp(-14 * dt); ME.vx += (ax - ME.vx) * kk; ME.vz += (az - ME.vz) * kk;
-    if ((k.Space || TOUCH.jump) && ME.ground && !frozen && !ME.crouch) { ME.vy = 5.8; ME.ground = false; } TOUCH.jump = false; ME.vy -= 17 * dt; ME.y += ME.vy * dt; if (ME.y <= 0) { ME.y = 0; ME.vy = 0; ME.ground = true; }
+    if ((controlDown('jump') || TOUCH.jump) && ME.ground && !frozen && !ME.crouch) { ME.vy = 5.8; ME.ground = false; } TOUCH.jump = false; ME.vy -= 17 * dt; ME.y += ME.vy * dt; if (ME.y <= 0) { ME.y = 0; ME.vy = 0; ME.ground = true; }
     let [nx, nz] = collide(ME.x + ME.vx * dt, ME.z + ME.vz * dt, ME.y); ME.x = nx; ME.z = nz;
     ME.cd -= dt; if (ME.reloading > 0) { ME.reloading -= dt; if (ME.reloading <= 0) { ME.ammo[ME.w] = WEAPONS[ME.w].mag; updateHud(); } }
     if (ME.healing > 0) { ME.healing -= dt; if (ME.healing < 0) ME.healing = .01; updateHud(); }
