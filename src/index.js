@@ -115,7 +115,7 @@ export class Room extends DurableObject {
     for (const ws of this.ctx.getWebSockets()) {
       const a = ws.deserializeAttachment(); if (!a || !a.key || !a.meta || seen.has(a.key)) continue;
       const t = a.meta.t; if (t !== 0 && t !== 1) continue; const n = String(a.meta.n || "").trim();
-      seen.add(a.key); roster.push({ id: a.key, n: NICK.test(n) ? n : "Jogador", t, j: Number(a.meta.j) || 0 });
+      seen.add(a.key); roster.push({ id: a.key, n: NICK.test(n) ? n : "Jogador", t, j: Number(a.meta.j) || 0, e: Array.isArray(a.meta.e) ? a.meta.e.slice(0, 4).map((v) => (typeof v === "string" && v.length <= 12 ? v : null)) : [] });
     }
     const c = [roster.filter((r) => r.t === 0).length, roster.filter((r) => r.t === 1).length];
     if (c[0] < 1 || c[1] < 1 || c[0] > size || c[1] > size) return;
