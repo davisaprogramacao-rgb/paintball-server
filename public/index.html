@@ -81,6 +81,12 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
 #spec{position:absolute;bottom:80px;left:0;right:0;text-align:center;font-size:20px;text-shadow:0 2px 0 #000}
 #pause,#over,#controlsPanel{background:rgba(0,0,0,.88);z-index:30} #controlsPanel{overflow-y:auto;padding:22px 12px;justify-content:flex-start} .controlGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;width:min(760px,94vw);margin:14px auto}.controlRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;background:rgba(255,255,255,.07);border:1px solid #51477d;border-radius:9px}.controlRow span{font-size:14px}.keyBtn{min-width:105px;padding:8px 10px;background:#211d40;color:#ffd23f;border:2px solid #ffd23f;border-radius:8px;font-weight:800;cursor:pointer}
 #over h2{font-size:clamp(30px,6vw,64px);margin-bottom:14px}
+#elim{z-index:6;position:absolute;left:50%;top:22%;transform:translateX(-50%) scale(.9);text-align:center;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;background:linear-gradient(180deg,rgba(0,0,0,.75),rgba(0,0,0,.45));border-left:4px solid #ffd23f;border-right:4px solid #ffd23f;padding:8px 26px;border-radius:6px;text-shadow:0 2px 0 #000}#elim.on{opacity:1;transform:translateX(-50%) scale(1)}
+#elim .el1{font-size:12px;letter-spacing:3px;opacity:.85;font-weight:800}#elim .el2{font-size:30px;font-weight:900}#elim .el3{display:flex;align-items:center;justify-content:center;gap:10px;font-size:18px;font-weight:800;color:#ffd23f}#elim img{height:46px}
+.wi{height:26px;vertical-align:middle;margin:-4px 4px -2px;filter:drop-shadow(0 1px 0 #000)}
+.dn{position:absolute;top:46%;transform:translateX(-50%);font-size:24px;font-weight:900;color:#fff;text-shadow:0 2px 0 #000,0 0 8px #000;pointer-events:none;animation:dnUp .85s ease-out forwards}.dn.hs{color:#ffd23f;font-size:34px}
+@keyframes dnUp{0%{opacity:0;margin-top:0;scale:.6}15%{opacity:1;scale:1.15}100%{opacity:0;margin-top:-70px;scale:1}}
+.sb{display:grid;grid-template-columns:70px 1fr 48px;gap:6px;align-items:center;width:100%;font-size:11px;font-weight:800}.sb span{opacity:.8;text-align:left}.sb b{text-align:right}.bar{height:7px;background:#2a2550;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#ffd23f,#ff7a2e);border-radius:4px}
 #cash{position:absolute;left:20px;top:34px;font-size:15px;font-weight:800;color:#ffd23f;text-shadow:0 2px 0 #000}
 #shopGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;width:min(960px,94vw);margin:10px auto}
 .scard{background:#15122e;border:2px solid #3a3470;border-radius:14px;padding:10px;display:flex;flex-direction:column;align-items:center;gap:4px}.scard.eq{border-color:#ffd23f;box-shadow:0 0 14px #ffd23f55}.scard img{width:100%;max-width:300px;aspect-ratio:360/170;object-fit:contain;background:radial-gradient(circle at 50% 40%,#3a3470,#15122e 75%);border-radius:10px}
@@ -136,7 +142,7 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
   <h1 class="t" style="font-size:42px">LOJA DE ARMAS</h1><div id="shopCash" style="font-size:24px;font-weight:900;color:#ffd23f;margin:2px"></div>
   <div class="note">Ganhe dinheiro acertando tiros, abatendo inimigos e vencendo partidas. Saldo salvo neste dispositivo.</div>
   <div id="shopTabs"></div><div id="shopGrid"></div>
-  <div class="note" style="max-width:min(560px,92vw)">As armas compradas mudam o modelo da sua arma na classe correspondente (teclas 1–4). O dano e o ritmo de tiro continuam os da classe, porque o servidor é quem decide.</div>
+  <div class="note" style="max-width:min(560px,92vw)">Cada arma tem dano, cadência, pente e alcance próprios (as barras comparam com as outras da mesma classe). Ela ocupa o slot da classe (teclas 1–4) e vale na partida online: o servidor aplica os mesmos números.</div>
   <button class="btn" id="bShopCl">Voltar</button>
 </div>
 <div id="controlsPanel" class="layer center">
@@ -173,6 +179,24 @@ const WEAPONS = [
   { id: 'rifle',  n: 'PAINT RIFLE',   dmg: 26,  rate: 0.16, mag: 25, rel: 2.0, spread: 0.014, pel: 1, zoom: 55, range: 160, hs: 1.6 },
   { id: 'shotgun',n: 'PAINT SHOTGUN', dmg: 12,  rate: 0.85, mag: 6,  rel: 2.4, spread: 0.075, pel: 9, zoom: 70, range: 30,  hs: 1.3 },
 ];
+/* Armas da loja: cada uma troca os números da sua classe (cls = índice em WEAPONS).
+   Servidor e jogo usam esta MESMA tabela, então dano, cadência e pente valem de verdade. */
+const SHOP_STATS = {
+  svd:    { cls: 0, n: 'DRAGUNOV SVD',  dmg: 58,  rate: 0.65, mag: 10, rel: 3.0, spread: 0.004, range: 260, hs: 1.3 },
+  awm:    { cls: 0, n: 'AWM',           dmg: 90,  rate: 1.3,  mag: 5,  rel: 2.4, spread: 0,     range: 320, hs: 1.15 },
+  barrett:{ cls: 0, n: 'BARRETT M82',   dmg: 120, rate: 1.9,  mag: 5,  rel: 3.4, spread: 0,     range: 350, hs: 1 },
+  uzi:    { cls: 1, n: 'UZI',           dmg: 9,   rate: 0.055,mag: 32, rel: 1.5, spread: 0.06,  range: 70,  hs: 1.4 },
+  mp5:    { cls: 1, n: 'MP5',           dmg: 12,  rate: 0.075,mag: 30, rel: 1.8, spread: 0.035, range: 90,  hs: 1.5 },
+  smt:    { cls: 1, n: 'SMT',           dmg: 14,  rate: 0.085,mag: 40, rel: 2.0, spread: 0.03,  range: 105, hs: 1.6 },
+  m16:    { cls: 2, n: 'M-16',          dmg: 25,  rate: 0.14, mag: 30, rel: 2.0, spread: 0.016, range: 160, hs: 1.6 },
+  ak47:   { cls: 2, n: 'AK-47',         dmg: 33,  rate: 0.16, mag: 30, rel: 2.3, spread: 0.022, range: 150, hs: 1.5 },
+  ar16:   { cls: 2, n: 'AR-16',         dmg: 27,  rate: 0.115,mag: 35, rel: 1.8, spread: 0.01,  range: 175, hs: 1.7 },
+  rem800: { cls: 3, n: 'REMINGTON 800', dmg: 14,  rate: 1.0,  mag: 6,  rel: 2.6, spread: 0.065, range: 32,  hs: 1.3, pel: 8 },
+  m4s:    { cls: 3, n: 'M4',            dmg: 12,  rate: 0.6,  mag: 7,  rel: 2.4, spread: 0.08,  range: 28,  hs: 1.3, pel: 9 },
+  aa12:   { cls: 3, n: 'AA-12',         dmg: 8,   rate: 0.22, mag: 20, rel: 3.0, spread: 0.095, range: 24,  hs: 1.2, pel: 8 },
+};
+const weaponFor = (w, v) => { const b = WEAPONS[w], s = SHOP_STATS[v]; return s && s.cls === w ? { ...b, ...s } : b; };
+
 
 function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -664,8 +688,8 @@ const SHOP = {
   paint() { const t = '💰 ' + this.s.money.toLocaleString('pt-BR'); for (const id of ['cash', 'menuCash', 'shopCash']) { const e = document.getElementById(id); if (e) e.textContent = t; } },
   earn(n, why) { n = Math.floor(n); if (!(n > 0)) return; this.s.money += n; this.save(); if (why) toast(`+${n} 💰 ${why}`, 900); },
   has(id) { return this.s.owned.includes(id); },
-  buy(id) { const it = SHOP_ITEMS.find(i => i.id === id); if (!it || this.has(id) || this.s.money < it.price) return false; this.s.money -= it.price; this.s.owned.push(id); this.s.equip[it.cls] = id; this.save(); return true; },
-  equip(cls, id) { if (id && !this.has(id)) return; this.s.equip[cls] = id || null; this.save(); },
+  buy(id) { const it = SHOP_ITEMS.find(i => i.id === id); if (!it || this.has(id) || this.s.money < it.price) return false; this.s.money -= it.price; this.s.owned.push(id); this.s.equip[it.cls] = id; this.save(); if (NET.on && NET.ready) NET.track(); return true; },
+  equip(cls, id) { if (id && !this.has(id)) return; this.s.equip[cls] = id || null; this.save(); if (NET.on && NET.ready) NET.track(); },
   variant(cls) { return this.s.equip[cls] || null; },
 };
 SHOP.load();
@@ -696,7 +720,7 @@ function renderShop() {
   SHOP_CLS.forEach((n, i) => { const b = document.createElement('button'); b.className = 'btn small' + (i === shopTab ? ' sel' : ''); b.textContent = n; b.onclick = () => { shopTab = i; AUD.click(); renderShop(); }; tabs.appendChild(b); });
   const card = (key, name, desc, price, owned, equipped, onAct, canBuy) => {
     const c = document.createElement('div'); c.className = 'scard' + (equipped ? ' eq' : ''); const im = document.createElement('img'); if (shopThumbs[key]) im.src = shopThumbs[key]; im.alt = name; c.appendChild(im);
-    const h = document.createElement('b'); h.textContent = name; c.appendChild(h); const p = document.createElement('div'); p.className = 'note'; p.textContent = desc; c.appendChild(p);
+    const h = document.createElement('b'); h.textContent = name; c.appendChild(h); const p = document.createElement('div'); p.className = 'note'; p.textContent = desc; c.appendChild(p); c.appendChild(statBars(shopTab, key));
     const b = document.createElement('button'); b.className = 'btn small'; b.textContent = equipped ? 'EQUIPADA ✓' : owned ? 'EQUIPAR' : `COMPRAR · 💰 ${price.toLocaleString('pt-BR')}`; b.disabled = !owned && !canBuy; b.onclick = onAct; c.appendChild(b); grid.appendChild(c);
   };
   card('base' + shopTab, SHOP_BASE[shopTab], 'Arma inicial, grátis.', 0, true, !SHOP.variant(shopTab), () => { SHOP.equip(shopTab, null); AUD.click(); renderShop(); }, true);
@@ -705,6 +729,22 @@ function renderShop() {
 }
 let shopBack = 'menu';
 function openShop(from) { shopBack = from; shopMakeThumbs(); renderShop(); show('shop'); }
+const WPN = (i) => weaponFor(i, SHOP.variant(i));
+function wInfo(id) { if (id === 'gren') return { n: 'GRANADA', k: null }; if (/^b[0-3]$/.test(id)) return { n: WEAPONS[+id[1]].n, k: 'base' + id[1] }; const t = SHOP_STATS[id]; return t ? { n: t.n, k: id } : { n: '', k: null }; }
+function wIcon(id) { const w = wInfo(id); if (w.k && shopThumbs[w.k]) return `<img class="wi" src="${shopThumbs[w.k]}" alt="${w.n}">`; return id === 'gren' ? '💥' : '🎯'; }
+function showElim(k, wv, hs, dm) {
+  const e = $('elim'), w = wInfo(wv); e.innerHTML = `<div class="el1">VOCÊ FOI PINTADO POR</div><div class="el2">${tc(k.team, k.n)}</div><div class="el3">${wIcon(wv)}<span>${w.n || 'TINTA'}${hs ? ' · 💀 CABEÇA' : ''}</span></div>`;
+  e.classList.add('on'); clearTimeout(showElim.t); showElim.t = setTimeout(() => e.classList.remove('on'), 3400);
+}
+function dmgNum(d, hs) { const e = document.createElement('div'); e.className = 'dn' + (hs ? ' hs' : ''); e.textContent = Math.round(Number(d) || 0); e.style.left = (50 + (Math.random() - .5) * 8) + '%'; $('hud').appendChild(e); setTimeout(() => e.remove(), 900); }
+(function () { const e = document.createElement('div'); e.id = 'elim'; $('hud').appendChild(e); })();
+function statBars(cls, key) {
+  const id = key.startsWith('base') ? null : key, set = [weaponFor(cls, null), ...SHOP_ITEMS.filter(i => i.cls === cls).map(i => weaponFor(cls, i.id))], W = weaponFor(cls, id);
+  const rows = [['DANO', w => w.dmg * w.pel, `${W.dmg}${W.pel > 1 ? '×' + W.pel : ''}`], ['CADÊNCIA', w => 1 / w.rate, `${(1 / W.rate).toFixed(1)}/s`], ['PENTE', w => w.mag, W.mag], ['ALCANCE', w => w.range, `${W.range}m`]];
+  const box = document.createElement('div'); box.style.cssText = 'width:100%;display:flex;flex-direction:column;gap:3px;margin:4px 0';
+  for (const [lb, fn, txt] of rows) { const mx = Math.max(...set.map(fn)), r = document.createElement('div'); r.className = 'sb'; r.innerHTML = `<span>${lb}</span><div class="bar"><i style="width:${Math.max(6, Math.round(fn(W) / mx * 100))}%"></i></div><b>${txt}</b>`; box.appendChild(r); }
+  const d = document.createElement('div'); d.className = 'note'; d.style.fontSize = '11px'; d.textContent = `≈ ${Math.round(W.dmg * W.pel / W.rate)} de dano por segundo (todos os tiros acertando)`; box.appendChild(d); return box;
+}
 $('bShop').onclick = () => openShop('menu'); $('bShopL').onclick = () => openShop('lobby');
 $('bShopCl').onclick = () => hide('shop');
 
@@ -922,7 +962,7 @@ NET.diagnose = async () => {
   } catch (e) { return 'Não consegui falar com ' + HTTP_BASE + '. Confira se o endereço está certo e se o deploy terminou na Cloudflare.'; }
 };
 NET.send = (ev, payload) => { if (NET.ready && NET.ch) NET.ch.send({ type: 'broadcast', event: ev, payload }); };
-NET.track = () => { if (!NET.ch || !NET.ready) return; NET.ch.track({ id: NET.id, n: NET.name, t: NET.team, j: NET.joinT, s: NET.started ? 1 : 0, m: NET.mode, r: NET.rounds, g: NET.gm, v: VOICE.on ? 1 : 0 }); NET.trackLobby(); };
+NET.track = () => { if (!NET.ch || !NET.ready) return; NET.ch.track({ id: NET.id, n: NET.name, t: NET.team, j: NET.joinT, s: NET.started ? 1 : 0, m: NET.mode, r: NET.rounds, g: NET.gm, v: VOICE.on ? 1 : 0, e: SHOP.s.equip }); NET.trackLobby(); };
 NET.trackLobby = () => {
   if (!NET.lobby || !NET.lobbyReady) return;
   try {
@@ -1041,7 +1081,7 @@ function rxStart(m) { if (!Number.isFinite(m.seed)) return; if (NET.started) { i
 const GM_NAME = ['Clássico', 'Nocaute', 'Infecção', 'Barra Bandeira'];
 const FL = { m: [null, null] };
 function beginMatch(seed) {
-  NET.started = true; if (IS_TOUCH) G.locked = true; NET.track(); hide('lobby'); hide('over'); show('hud'); buildMap(seed); G.score = [0, 0]; G.round = 0; G.gm = NET.gm; G.caps = [0, 0]; G.flag = [null, null]; G.kills = [0, 0];
+  NET.started = true; if (IS_TOUCH) G.locked = true; NET.track(); hide('lobby'); hide('over'); show('hud'); buildMap(seed); setTimeout(shopMakeThumbs, 150); G.score = [0, 0]; G.round = 0; G.gm = NET.gm; G.caps = [0, 0]; G.flag = [null, null]; G.kills = [0, 0];
   document.body.dataset.theme = MAP.th.name; $('feed').textContent = ''; scene.add(root); buildModeProps(); G.phase = 'count'; G.phaseT = COUNT_T; toast('Mapa: ' + MAP.th.name + ' · ' + GM_NAME[G.gm], 2500);
 }
 function buildModeProps() {
@@ -1070,7 +1110,7 @@ function rxRound(m) {
   hide('over'); $('banner').textContent = ''; $('paint').textContent = ''; ME.respT = 0; ME.jailed = false;
   for (const p of NET.players.values()) { const a = sp.get(p.id); if (a) { p.team = a[1] | 0; p.x = a[2]; p.z = a[3]; p.yaw = a[4]; p.y = 0; } p.alive = true; p.jailed = false; p.hp = 100; p.deadT = 0; p.tgt = null; if (p.av) { if (p.avTeam !== p.team) { p.av.dispose(); p.av = null; } else { p.av.first = true; p.av.dead = 0; p.av.clearPaint(); } } }
   const me = NET.players.get(NET.id), a = sp.get(NET.id); if (a) { NET.team = a[1] | 0; if (me) me.team = NET.team; ME.x = a[2]; ME.z = a[3]; ME.yaw = a[4]; }
-  Object.assign(ME, { y: 0, vx: 0, vz: 0, vy: 0, pitch: 0, hp: 100, alive: true, reloading: 0, cd: 0 }); ME.ammo = WEAPONS.map(w => w.mag); ME.gr = GRENADE.count; ME.grRel = 0; ME.kits = 1; ME.healing = 0; G.spec = null; clearGrens();
+  Object.assign(ME, { y: 0, vx: 0, vz: 0, vy: 0, pitch: 0, hp: 100, alive: true, reloading: 0, cd: 0 }); ME.ammo = WEAPONS.map((w, i) => WPN(i).mag); ME.gr = GRENADE.count; ME.grRel = 0; ME.kits = 1; ME.healing = 0; G.spec = null; clearGrens();
   mySetGun(ME.w); $('spec').textContent = ''; updateHud(); AUD.click(); NET.track();
 }
 function rxFg(m) { if (!NET.started) return; G.phase = 'fight'; G.phaseT = Number(m.t) || ROUND_T; $('banner').textContent = ''; }
@@ -1095,7 +1135,7 @@ function rayWorld(o, d, far) { RC.set(o, d); RC.far = far; const h = RC.intersec
 const RC = new THREE.Raycaster();
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _c = new THREE.Vector3();
 function fire() {
-  const W = WEAPONS[ME.w]; ME.cd = W.rate; ME.ammo[ME.w]--; ME.kick = Math.min(1, ME.kick + (ME.w === 0 ? 1 : ME.w === 3 ? .8 : .35)); ME.pitch += (ME.w === 0 ? .03 : .008);
+  const W = WPN(ME.w); ME.cd = W.rate; ME.ammo[ME.w]--; ME.kick = Math.min(1, ME.kick + (ME.w === 0 ? 1 : ME.w === 3 ? .8 : .35)); ME.pitch += (ME.w === 0 ? .03 : .008);
   camera.getWorldPosition(_o); camera.getWorldDirection(_d); _r.set(1, 0, 0).applyQuaternion(camera.quaternion); _u.set(0, 1, 0).applyQuaternion(camera.quaternion);
   const q4 = (v) => Math.round(v * 1e4) / 1e4;
   NET.send('f', { w: ME.w, o: [r2(_o.x), r2(_o.y), r2(_o.z)], d: [q4(_d.x), q4(_d.y), q4(_d.z)], a: ME.aimOn ? 1 : 0 });   // o servidor decide se acertou e quanto de dano
@@ -1146,7 +1186,7 @@ function updateGrens(dt) {
   for (const g of grens) { stepGrenade(g, Math.min(dt, .05), MAP.cols); g.m.position.set(g.x, g.y, g.z); g.m.rotation.x += dt * 8; }
   for (let i = booms.length - 1; i >= 0; i--) { const b = booms[i]; b.t += dt; b.m.scale.setScalar(.5 + b.t * 14); b.m.material.opacity = Math.max(0, .55 - b.t * 1.6); if (b.t > .35) { scene.remove(b.m); booms.splice(i, 1); } }
 }
-function startReload() { if (ME.gSel) return startGrenReload(); if (ME.reloading > 0 || ME.ammo[ME.w] >= WEAPONS[ME.w].mag) return; ME.reloading = WEAPONS[ME.w].rel; AUD.reload(); NET.send('rl', {}); }
+function startReload() { if (ME.gSel) return startGrenReload(); if (ME.reloading > 0 || ME.ammo[ME.w] >= WPN(ME.w).mag) return; ME.reloading = WPN(ME.w).rel; AUD.reload(); NET.send('rl', {}); }
 function rxShot(m) {
   const p = NET.players.get(m.i); if (!p || !Array.isArray(m.e) || m.e.length > 12 || !Array.isArray(m.o)) return; const o = _p.set(m.o[0], m.o[1], m.o[2]).clone(), W = clamp(m.w | 0, 0, 3);
   if (p.av && p.alive) { p.w = W; p.av.setGun(W); flashGun(p.av.gun); }
@@ -1160,18 +1200,19 @@ function screenSplat(team, n) {
 function rxHit(m) {
   const d = clamp(Number(m.d) || 0, 0, 400), tp = NET.players.get(m.to), src = NET.players.get(m.i);
   if (tp && tp.id !== NET.id) { tp.hp = clamp(Number(m.hp) || 0, 0, 100); if (tp.av && src) tp.av.addPaint(src.team, Math.ceil(d / 12)); }
-  if (m.i === NET.id) { SHOP.earn(m.hs ? 8 : 5); const he = $('hit'); he.className = 'on' + (m.hs ? ' hs' : ''); setTimeout(() => he.className = '', 120); AUD.hit(); }
+  if (m.i === NET.id) { dmgNum(m.d, m.hs); SHOP.earn(m.hs ? 8 : 5); const he = $('hit'); he.className = 'on' + (m.hs ? ' hs' : ''); setTimeout(() => he.className = '', 120); AUD.hit(); }
   if (m.to === NET.id) { ME.healing = 0; ME.hp = clamp(Number(m.hp) || 0, 0, 100); $('dmg').style.opacity = 1; setTimeout(() => $('dmg').style.opacity = 0, 80); AUD.hurt(); if (src) screenSplat(src.team, Math.min(6, 1 + Math.ceil(d / 18))); updateHud(); }
 }
-function rxDead(m) { markDead(m.i, m.by, m.hs); if (Array.isArray(m.kl)) G.kills = [m.kl[0] | 0, m.kl[1] | 0]; }
-function markDead(id, by, hs) {
+function rxDead(m) { markDead(m.i, m.by, m.hs, m.wv, m.d); if (Array.isArray(m.kl)) G.kills = [m.kl[0] | 0, m.kl[1] | 0]; }
+function markDead(id, by, hs, wv, dm) {
   const p = NET.players.get(id), k = NET.players.get(by); if (!p) return; p.alive = false; p.deadT = 0;
   if (id === NET.id) { ME.alive = false; ME.hp = 0; ME.respT = G.gm === 2 || G.gm === 3 ? 3 : G.gm === 0 ? 4 : 0; G.spec = null; ME.aimOn = false; G.mouse = false; screenSplat(1 - NET.team, 5); }
   if (by === NET.id && id !== NET.id && p.team !== NET.team) SHOP.earn(hs ? 150 : 100, hs ? 'abate na cabeça' : 'abate');
-  feed(`${k ? tc(k.team, k.n) : '?'} 🎯${hs ? ' 💀' : ''} ${tc(p.team, p.n)}`);
+  if (id === NET.id && k) showElim(k, wv, hs, dm);
+  feed(`${k ? tc(k.team, k.n) : '?'} ${wIcon(wv)}${hs ? ' 💀' : ''} ${tc(p.team, p.n)}`);
 }
 function respawnMe(m) {
-  Object.assign(ME, { x: m.x, z: m.z, y: 0, vx: 0, vz: 0, vy: 0, yaw: m.yaw, pitch: 0, hp: 100, alive: true, jailed: false, reloading: 0, cd: 0, respT: 0, tele: false }); ME.ammo = WEAPONS.map(w => w.mag); ME.gr = GRENADE.count; ME.grRel = 0; ME.kits = 1; ME.healing = 0;
+  Object.assign(ME, { x: m.x, z: m.z, y: 0, vx: 0, vz: 0, vy: 0, yaw: m.yaw, pitch: 0, hp: 100, alive: true, jailed: false, reloading: 0, cd: 0, respT: 0, tele: false }); ME.ammo = WEAPONS.map((w, i) => WPN(i).mag); ME.gr = GRENADE.count; ME.grRel = 0; ME.kits = 1; ME.healing = 0;
   if (Number.isFinite(m.t)) NET.team = m.t | 0; const me = NET.players.get(NET.id); if (me) { me.alive = true; me.team = NET.team; }
   mySetGun(ME.w); vm.visible = true; $('spec').textContent = ''; $('paint').textContent = ''; updateHud(); toast('DE VOLTA AO JOGO!', 1200);
 }
@@ -1196,7 +1237,7 @@ function rxEv(m) {
 function rxFix(m) { if (![m.x, m.y, m.z].every(Number.isFinite)) return; ME.x = m.x; ME.y = m.y; ME.z = m.z; ME.vx = ME.vz = 0; }
 /* ================= HUD ================= */
 function updateHud() {
-  const W = WEAPONS[ME.w], gs = !!ME.gSel; $('hpn').textContent = Math.max(0, Math.round(ME.hp)); $('hpfill').style.width = clamp(ME.hp, 0, 100) + '%';
+  const W = WPN(ME.w), gs = !!ME.gSel; $('hpn').textContent = Math.max(0, Math.round(ME.hp)); $('hpfill').style.width = clamp(ME.hp, 0, 100) + '%';
   $('ammo').textContent = gs ? (ME.grRel > 0 ? '⟳' : (ME.gr ?? 0) + ' / ' + GRENADE.count) : (ME.reloading > 0 ? '⟳' : (ME.ammo[ME.w] ?? 0) + ' / ' + W.mag); $('wname').textContent = gs ? 'GRANADA DE TINTA' : W.n;
   if ($('wlist').children.length !== 5) { $('wlist').textContent = ''; [...WEAPONS.map(w => w.id.toUpperCase()), 'GRANADA'].forEach((n, i) => { const e = document.createElement('i'); e.textContent = (i + 1) + ' ' + n; $('wlist').appendChild(e); }); }
   [...$('wlist').children].forEach((e, i) => e.classList.toggle('on', i === (gs ? 4 : ME.w))); $('gren').textContent = '💣 G · ' + (ME.gr ?? 0) + '   ✚ H · ' + (ME.healing > 0 ? 'CURANDO ' + Math.ceil(ME.healing) + 's' : (ME.kits ?? 0));
@@ -1330,13 +1371,13 @@ function tickGame(dt) {
     const kk = 1 - Math.exp(-14 * dt); ME.vx += (ax - ME.vx) * kk; ME.vz += (az - ME.vz) * kk;
     if ((controlDown('jump') || TOUCH.jump) && ME.ground && !frozen && !ME.crouch) { ME.vy = 5.8; ME.ground = false; } TOUCH.jump = false; ME.vy -= 17 * dt; ME.y += ME.vy * dt; if (ME.y <= 0) { ME.y = 0; ME.vy = 0; ME.ground = true; }
     let [nx, nz] = collide(ME.x + ME.vx * dt, ME.z + ME.vz * dt, ME.y); ME.x = nx; ME.z = nz;
-    ME.cd -= dt; if (ME.reloading > 0) { ME.reloading -= dt; if (ME.reloading <= 0) { ME.ammo[ME.w] = WEAPONS[ME.w].mag; updateHud(); } }
+    ME.cd -= dt; if (ME.reloading > 0) { ME.reloading -= dt; if (ME.reloading <= 0) { ME.ammo[ME.w] = WPN(ME.w).mag; updateHud(); } }
     if (ME.healing > 0) { ME.healing -= dt; if (ME.healing < 0) ME.healing = .01; updateHud(); }
     if (ME.grRel > 0) { ME.grRel -= dt; if (ME.grRel <= 0) { ME.gr = GRENADE.count; updateHud(); } }
     if (ME.gSel) { if (G.mouse && can && G.locked && !ME.jailed) { if (ME.gr > 0) throwGrenade(); else startGrenReload(); } }
     else if (G.mouse && ME.cd <= 0 && ME.reloading <= 0 && ME.ammo[ME.w] > 0 && can && G.locked && !ME.jailed) fire();
     ME.kick = Math.max(0, ME.kick - dt * 6);
-    const W = WEAPONS[ME.w], tf = ME.aimOn ? (ME.w === 0 && ME.zoom2 ? 11 : W.zoom) : (run ? 80 : 75); camera.fov = lerp(camera.fov, tf, 1 - Math.exp(-14 * dt)); camera.updateProjectionMatrix();
+    const W = WPN(ME.w), tf = ME.aimOn ? (ME.w === 0 && ME.zoom2 ? 11 : W.zoom) : (run ? 80 : 75); camera.fov = lerp(camera.fov, tf, 1 - Math.exp(-14 * dt)); camera.updateProjectionMatrix();
     const scope = ME.aimOn && ME.w === 0; $('scope').style.display = scope ? 'block' : 'none'; vm.visible = !scope; $('cross').style.display = scope ? 'none' : 'block';
     ME.ch = lerp(ME.ch || 1.65, ME.crouch ? 1.05 : 1.65, 1 - Math.exp(-16 * dt)); camera.position.set(ME.x, ME.y + ME.ch + Math.sin(T * 11) * .02 * Math.min(1, Math.hypot(ME.vx, ME.vz) / 4), ME.z); camera.rotation.order = 'YXZ'; const ssy = scope ? (Math.sin(T * 1.3) * .0012 + Math.sin(T * 3.1) * .0005) * (ME.zoom2 ? .6 : 1) : 0, ssp = scope ? Math.sin(T * 1.7 + 1) * .0014 * (ME.zoom2 ? .6 : 1) : 0; camera.rotation.set(ME.pitch + ME.kick * .02 + ssp, ME.yaw + ssy, 0);
     vm.position.set(ME.aimOn && ME.w !== 0 ? 0 : .22, ME.aimOn && ME.w !== 0 ? -.14 : -.2, -.38 + ME.kick * .08); vm.rotation.x = ME.kick * .1 + (ME.reloading > 0 ? .6 : 0);
