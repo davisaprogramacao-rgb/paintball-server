@@ -4,7 +4,8 @@
 //  • a sala também roda a partida (servidor decide tiros, dano, modos) e grava o ranking no D1
 //  • qualquer outra rota -> serve o jogo (pasta /public)
 import { DurableObject } from "cloudflare:workers";
-import { Match } from "./match.js";
+import { Match, AI_DIFF } from "./match.js";
+const BOT_NAMES = ["Rex", "Luna", "Blaze", "Nina", "Dash", "Tico", "Zara", "Bolt"], AI_KEYS = ["", "facil", "normal", "dificil"];
 
 const N_THEMES = 4, N_COLORS = 7; // têm que bater com THEMES e OBS_COLS do jogo
 const RELAY_OK = new Set(["vs"]);   // únicos eventos que o servidor apenas repassa (sinalização de voz)
@@ -118,10 +119,18 @@ export class Room extends DurableObject {
       seen.add(a.key); roster.push({ id: a.key, n: NICK.test(n) ? n : "Jogador", t, j: Number(a.meta.j) || 0, e: Array.isArray(a.meta.e) ? a.meta.e.slice(0, 4).map((v) => (typeof v === "string" && v.length <= 12 ? v : null)) : [] });
     }
     const c = [roster.filter((r) => r.t === 0).length, roster.filter((r) => r.t === 1).length];
+    const aiKey = gm !== 3 ? AI_KEYS[pl.ai | 0] || "" : "";
+    if (aiKey) { // IAs completam cada time até o tamanho escolhido
+      if (c[0] + c[1] < 1 || c[0] > size || c[1] > size) return;
+      if (gm !== 0 && size < 2) { this.emit("err", { m: "Esse modo precisa de pelo menos 2 jogadores em cada time (2v2 ou mais)." }, att.key); return; }
+      const names = BOT_NAMES.slice().sort(() => Math.random() - .5); let ni = 0;
+      for (const t of [0, 1]) for (let i = c[t]; i < size; i++) roster.push({ id: "bot" + t + i, n: "[IA] " + names[ni++ % names.length], t, j: 1e15 + ni, bot: true, e: [] });
+    } else {
     if (c[0] < 1 || c[1] < 1 || c[0] > size || c[1] > size) return;
     if (gm !== 0 && (size < 2 || c[0] < 2 || c[1] < 2)) { this.emit("err", { m: "Esse modo precisa de pelo menos 2 jogadores em cada time (2v2 ou mais)." }, att.key); return; }
+    }
     const seed = (Math.random() * 1e9) | 0;
-    this.match = new Match({ seed, size, rounds, gm, roster }, {
+    this.match = new Match({ seed, size, rounds, gm, roster, ai: aiKey }, {
       emit: (ev, p, only, except) => this.emit(ev, p, only, except),
       save: (r) => this.ctx.waitUntil(saveMatch(this.env, r, this.topic).catch(() => {})),
       done: () => this.stopTick(),
