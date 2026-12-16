@@ -5,6 +5,14 @@ import { ARENA, GRENADE, stepGrenade, WEAPONS, SHOP_STATS, weaponFor, BASE_Z, FL
 export const COUNT_T = 3.5, ROUND_T = 120, END_T = 4, CAP_GOAL = 3;
 export const GM = { CLASSIC: 0, KO: 1, INFECT: 2, FLAG: 3 };
 const HIST_MS = 450;
+// IAs do servidor (só nos modos Clássico, Nocaute e Infecção)
+export const AI_DIFF = {
+  facil:   { react: .8,  err: .08,  turn: 2.6, spd: 3.6, dmg: .7, rate: 1.6, sight: 40, head: .04 },
+  normal:  { react: .42, err: .045, turn: 4.2, spd: 4.4, dmg: 1,  rate: 1.2, sight: 55, head: .1 },
+  dificil: { react: .2,  err: .022, turn: 7,   spd: 5.2, dmg: 1,  rate: 1,   sight: 75, head: .22 },
+};
+const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a);
+const angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const now = () => Date.now();
 const r2 = (v) => Math.round(v * 100) / 100;
 const fin = (v) => typeof v === "number" && Number.isFinite(v);
@@ -13,15 +21,16 @@ export class Match {
   /** cfg: {seed, size, rounds, gm, roster:[{id,n,t,j}]}; io: {emit(ev,payload,onlyId?), save(result), done()} */
   constructor(cfg, io, nThemes, nColors) {
     this.io = io; this.seed = cfg.seed; this.size = cfg.size; this.rounds = cfg.rounds; this.gm = cfg.gm;
-    this.cols = genCols(cfg.seed, nThemes, nColors).cols;
+    this.cols = genCols(cfg.seed, nThemes, nColors).cols; this.D = AI_DIFF[cfg.ai] || null; this.aiKey = AI_DIFF[cfg.ai] ? cfg.ai : ""; this.hasBots = false; this.lastTick = now();
     this.P = new Map();
-    for (const r of cfg.roster) this.P.set(r.id, { eq: [0, 1, 2, 3].map((i) => { const v = Array.isArray(r.e) ? r.e[i] : null; return typeof v === 'string' && SHOP_STATS[v] && SHOP_STATS[v].cls === i ? v : null; }), id: r.id, n: r.n, t0: r.t, t: r.t, j: r.j, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, w: 2, vx: 0, vz: 0, ground: 1, hp: 100, alive: true, jailed: false, ammo: [], relEnd: 0, cd: 0, inv: 0, lastP: 0, grace: 0, lastFix: 0, hist: [], respAt: 0, k: 0, d: 0, hs: 0, cap: 0, out: false, outAt: 0, carry: -1 });
+    for (const r of cfg.roster) this.P.set(r.id, { eq: [0, 1, 2, 3].map((i) => { const v = Array.isArray(r.e) ? r.e[i] : null; return typeof v === 'string' && SHOP_STATS[v] && SHOP_STATS[v].cls === i ? v : null; }), bot: !!r.bot, id: r.id, n: r.n, t0: r.t, t: r.t, j: r.j, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, w: 2, vx: 0, vz: 0, ground: 1, hp: 100, alive: true, jailed: false, ammo: [], relEnd: 0, cd: 0, inv: 0, lastP: 0, grace: 0, lastFix: 0, hist: [], respAt: 0, k: 0, d: 0, hs: 0, cap: 0, out: false, outAt: 0, carry: -1 });
+    for (const p of this.P.values()) if (p.bot) { this.hasBots = true; p.w = [2, 2, 2, 1, 1, 3, 0][Math.floor(Math.random() * 7)]; p.dmgMul = this.D ? this.D.dmg : 1; this.resetBot(p); }
     this.score = [0, 0]; this.round = 0; this.phase = "idle"; this.phaseEnd = 0; this.kills = [0, 0]; this.caps = [0, 0]; this.flag = [null, null]; // flag[t] = id de quem carrega a bandeira do time t (ou null)
     this.over = false; this.totalKills = [0, 0]; this.totalCaps = [0, 0]; this.gren = []; this.gid = 0;
   }
 
   /* ---------- ciclo ---------- */
-  start() { this.io.emit("start", { seed: this.seed, m: this.size, r: this.rounds, g: this.gm }); this.startRound(1); }
+  start() { const bots = [...this.P.values()].filter((p) => p.bot).map((p) => ({ id: p.id, n: p.n, t: p.t0, j: p.j, w: p.w })); this.io.emit("start", { seed: this.seed, m: this.size, r: this.rounds, g: this.gm, bots, ai: this.hasBots ? this.aiKey : "" }); this.startRound(1); }
   list(t) { return [...this.P.values()].filter((p) => p.t === t && !p.out); }
   spawn(p) {
     const lst = [...this.P.values()].filter((q) => q.t === p.t && (!q.out || q.id === p.id)).sort((a, b) => a.j - b.j || (a.id < b.id ? -1 : 1));
@@ -35,20 +44,20 @@ export class Match {
     this.round = r; this.gren = []; this.phase = "count"; this.phaseEnd = now() + COUNT_T * 1000; this.kills = [0, 0]; this.caps = [0, 0]; this.flag = [null, null];
     const sp = [];
     for (const p of this.P.values()) p.t = p.t0;
-    for (const p of this.P.values()) { p.hp = 100; p.alive = !p.out; p.jailed = false; p.inv = 0; p.respAt = 0; this.fullAmmo(p); const s = this.spawn(p); this.place(p, s); sp.push([p.id, p.t, r2(s.x), r2(s.z), r2(s.yaw)]); }
+    for (const p of this.P.values()) { p.hp = 100; p.alive = !p.out; p.jailed = false; p.inv = 0; p.respAt = 0; if (p.bot) this.resetBot(p); this.fullAmmo(p); const s = this.spawn(p); this.place(p, s); sp.push([p.id, p.t, r2(s.x), r2(s.z), r2(s.yaw)]); }
     this.io.emit("rd", { r, g: this.gm, sp, s: this.score });
     if (this.gm === GM.FLAG) this.sendFlags();
   }
   sendFlags() { this.io.emit("fl", { c: this.flag, k: this.caps }); }
 
   tick() {
-    if (this.over) return; const t = now();
+    if (this.over) return; const t = now(), dt = Math.min(.25, (t - this.lastTick) / 1000); this.lastTick = t;
     // reconexões demoradas = saiu da partida
     for (const p of this.P.values()) if (p.out && !p.gone && t - p.outAt > 12000) { p.gone = true; p.alive = false; }
     if (this.phase === "count") { if (t >= this.phaseEnd) { this.phase = "fight"; this.phaseEnd = t + ROUND_T * 1000; this.io.emit("fg", { t: ROUND_T }); } return; }
     if (this.phase === "end") { if (t >= this.phaseEnd) this.afterEnd(); return; }
     if (this.phase !== "fight") return;
-    this.stepGren(t);
+    this.stepGren(t); if (this.hasBots) this.tickBots(t, dt);
     for (const p of this.P.values()) {
       if (p.healEnd && t >= p.healEnd) { p.healEnd = 0; if (p.kits > 0 && p.hp < 100) { p.kits--; p.hp = Math.min(100, p.hp + 60); this.io.emit("heal", { i: p.id, hp: p.hp, k: p.kits }); } }
       if (p.grRelEnd && t >= p.grRelEnd - 120) { p.gr = GRENADE.count; p.grRelEnd = 0; }
@@ -60,11 +69,12 @@ export class Match {
     this.checkEnd(t >= this.phaseEnd);
   }
   forfeit() {
+    if (this.hasBots) { const h = [...this.P.values()].filter((p) => !p.bot && !p.gone).length; return h === 0 ? (this.score[0] >= this.score[1] ? 0 : 1) : -1; }
     const c = [[...this.P.values()].filter((p) => p.t0 === 0 && !p.gone).length, [...this.P.values()].filter((p) => p.t0 === 1 && !p.gone).length];
     if (c[0] === 0 && c[1] === 0) return this.score[0] >= this.score[1] ? 0 : 1; if (c[0] === 0) return 1; if (c[1] === 0) return 0; return -1;
   }
   respawn(p) {
-    const s = this.spawn(p); p.alive = true; p.hp = 100; p.jailed = false; p.respAt = 0; p.inv = now() + 2500; this.fullAmmo(p); this.place(p, s);
+    const s = this.spawn(p); p.alive = true; p.hp = 100; p.jailed = false; p.respAt = 0; p.inv = now() + 2500; if (p.bot) this.resetBot(p); this.fullAmmo(p); this.place(p, s);
     this.io.emit("resp", { i: p.id, x: r2(s.x), z: r2(s.z), yaw: r2(s.yaw), t: p.t });
   }
 
@@ -94,7 +104,7 @@ export class Match {
     if (this.over) return; this.over = true; this.phase = "over";
     const stats = [...this.P.values()].map((p) => ({ id: p.id, n: p.n, t: p.t0, k: p.k, d: p.d, hs: p.hs, c: p.cap }));
     this.io.emit("over", { w, s: this.score, st: stats });
-    this.io.save({ gm: this.gm, size: this.size, rounds: this.rounds, score: this.score, winner: w, players: stats });
+    if (!this.hasBots) this.io.save({ gm: this.gm, size: this.size, rounds: this.rounds, score: this.score, winner: w, players: stats });
     this.io.done();
   }
 
@@ -133,7 +143,7 @@ export class Match {
     let dl = Math.hypot(d.d[0], d.d[1], d.d[2]); if (dl < .01) return; const dir = { x: d.d[0] / dl, y: d.d[1] / dl, z: d.d[2] / dl };
     let rx = dir.z, rz = -dir.x; const rl = Math.hypot(rx, rz) || 1; rx /= rl; rz /= rl; // direita = dir x cima
     const R = { x: rx, y: 0, z: rz }, U = { x: R.y * dir.z - R.z * dir.y, y: R.z * dir.x - R.x * dir.z, z: R.x * dir.y - R.y * dir.x };
-    const sm = d.a && w !== 3 ? .25 : 1, sp = W.spread * sm * (W.pel > 1 ? 1.4 : 1);
+    const sm = p.bot ? .5 : d.a && w !== 3 ? .25 : 1, sp = W.spread * sm * (W.pel > 1 ? 1.4 : 1);
     const ends = [], hits = new Map(), tN = t, victims = [...this.P.values()].filter((q) => q.alive && !q.jailed && !q.gone && q.t !== p.t && q.id !== p.id);
     for (let i = 0; i < W.pel; i++) {
       const sx = (Math.random() - .5) * 2 * sp, sy = (Math.random() - .5) * 2 * sp;
@@ -148,7 +158,7 @@ export class Match {
         }
       }
       const ex = o.x + D.x * tt, ey = o.y + D.y * tt, ez = o.z + D.z * tt;
-      if (tgt) { let dm = W.dmg * (hs ? W.hs : 1); if (w === 3) dm *= Math.max(.25, Math.min(1, 1 - (tt - 8) / 18)); const h = hits.get(tgt.id) || { q: tgt, d: 0, hs: false }; h.d += dm; h.hs = h.hs || hs; hits.set(tgt.id, h); ends.push([r2(ex), r2(ey), r2(ez), 0, 0, 0, 2]); }
+      if (tgt) { let dm = W.dmg * (hs ? W.hs : 1) * (p.dmgMul || 1); if (w === 3) dm *= Math.max(.25, Math.min(1, 1 - (tt - 8) / 18)); const h = hits.get(tgt.id) || { q: tgt, d: 0, hs: false }; h.d += dm; h.hs = h.hs || hs; hits.set(tgt.id, h); ends.push([r2(ex), r2(ey), r2(ez), 0, 0, 0, 2]); }
       else if (wh) ends.push([r2(ex), r2(ey), r2(ez), r2(wh.n[0]), r2(wh.n[1]), r2(wh.n[2]), 1]);
       else ends.push([r2(ex), r2(ey), r2(ez), 0, 0, 0, 0]);
     }
@@ -157,6 +167,54 @@ export class Match {
       const q = h.q; if (q.inv > t) continue; const dm = Math.round(h.d); q.hp = Math.max(0, q.hp - dm); this.cancelHeal(q);
       this.io.emit("hit", { i: p.id, to: q.id, d: dm, hs: h.hs ? 1 : 0, hp: q.hp, v: wid });
       if (q.hp <= 0) this.kill(q, p, h.hs, wid, dm);
+    }
+  }
+
+
+  /* ---------- IAs (rodam aqui no servidor, usam a mesma colisão/tiro dos jogadores) ---------- */
+  resetBot(p) { p.b = { vis: null, tgt: null, reactT: 0, seen: 9, strafe: 1, strafeT: 0, goal: null, goalT: 0, lx: p.x, lz: p.z, stuckT: 0, detour: 0, detourT: 0, last: null, losT: Math.random() * .15, burst: 4, nextFire: 0, relT: 0 }; p.vx = 0; p.vz = 0; }
+  tickBots(t, dt) {
+    const foes = [...this.P.values()].filter((q) => q.alive && !q.jailed && !q.gone);
+    for (const p of this.P.values()) {
+      if (!p.bot || !p.alive || p.jailed) continue;
+      try { this.think(p, t, dt, foes); } catch (e) { console.error("bot", e); }
+      p.hist.push({ t, x: p.x, y: 0, z: p.z }); while (p.hist.length && t - p.hist[0].t > HIST_MS * 2) p.hist.shift();
+      if (!p.relT || t - p.relT >= 66) { p.relT = t; p.lastP = t; this.relay(p); }
+    }
+  }
+  los(eye, e) { const dx = e.x - eye.x, dy = e.y + (e.cr ? .8 : 1.15) - eye.y, dz = e.z - eye.z, l = Math.hypot(dx, dy, dz) || 1; return !rayCols(this.cols, eye, { x: dx / l, y: dy / l, z: dz / l }, l); }
+  think(p, t, dt, foes) {
+    const D = this.D || AI_DIFF.normal, b = p.b, W = this.wp(p, p.w), eye = { x: p.x, y: 1.55, z: p.z };
+    const enemies = foes.filter((q) => q.t !== p.t);
+    b.losT -= dt; let vis = b.vis && b.vis.alive && !b.vis.jailed && b.vis.t !== p.t ? b.vis : null, bd = vis ? Math.hypot(vis.x - p.x, vis.z - p.z) : 1e9;
+    if (b.losT <= 0) { b.losT = .12 + Math.random() * .08; vis = null; bd = 1e9; for (const e of enemies) { const d = Math.hypot(e.x - p.x, e.z - p.z); if (d < D.sight && d < bd && this.los(eye, e)) { vis = e; bd = d; } } b.vis = vis; }
+    if (vis) { if (b.tgt !== vis) { b.tgt = vis; b.reactT = D.react * (.7 + Math.random() * .6); } b.seen = 0; b.last = { x: vis.x, z: vis.z }; } else { b.seen += dt; if (b.seen > 3) b.tgt = null; }
+    let want = p.yaw; if (vis) { want = Math.atan2(-(vis.x - p.x), -(vis.z - p.z)); p.pitch = lerp(p.pitch, Math.atan2(1.1 - 1.55, bd), .2); }
+    let mx = 0, mz = 0, moving = false;
+    if (vis) {
+      const dx = vis.x - p.x, dz = vis.z - p.z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d, pref = [28, 11, 16, 6][p.w], fwd = d > pref * 1.25 ? 1 : d < pref * .6 ? -1 : 0;
+      b.strafeT -= dt; if (b.strafeT <= 0) { b.strafe = Math.random() < .15 ? 0 : (Math.random() < .5 ? -1 : 1); b.strafeT = .6 + Math.random() * 1.4; }
+      mx = nx * fwd - nz * b.strafe; mz = nz * fwd + nx * b.strafe;
+    } else {
+      b.goalT -= dt; const tg = b.tgt && b.last ? b.last : b.goal;
+      if (!tg || b.goalT <= 0 || Math.hypot(tg.x - p.x, tg.z - p.z) < 1.6) { const fz = p.t === 0 ? 1 : -1; b.goal = Math.random() < .65 ? { x: rnd(-24, 24), z: fz * rnd(-4, 26) } : { x: rnd(-26, 26), z: rnd(-26, 26) }; b.goalT = 5 + Math.random() * 5; if (b.tgt && b.seen > 1.5) b.tgt = null; }
+      const g = b.tgt && b.last ? b.last : b.goal, dx = g.x - p.x, dz = g.z - p.z, d = Math.hypot(dx, dz) || 1; mx = dx / d; mz = dz / d; want = Math.atan2(-mx, -mz);
+    }
+    if (b.detourT > 0) { b.detourT -= dt; const q = mx; mx = -mz * b.detour; mz = q * b.detour; }
+    const ml = Math.hypot(mx, mz); if (ml > .01) { mx /= ml; mz /= ml; moving = true; }
+    p.yaw += clamp(angDiff(p.yaw, want), -D.turn * dt, D.turn * dt);
+    const k = 1 - Math.exp(-10 * dt); p.vx = lerp(p.vx, mx * D.spd, k); p.vz = lerp(p.vz, mz * D.spd, k);
+    const [cx, cz] = collideCols(this.cols, p.x + p.vx * dt, p.z + p.vz * dt, 0, .4); p.x = clamp(cx, -ARENA + .5, ARENA - .5); p.z = clamp(cz, -ARENA + .5, ARENA - .5); p.y = 0; p.ground = 1; p.cr = 0;
+    b.stuckT += dt; if (b.stuckT > .7) { if (moving && Math.hypot(p.x - b.lx, p.z - b.lz) < .5) { b.detour = Math.random() < .5 ? -1 : 1; b.detourT = .8 + Math.random() * .8; b.goal = null; } b.lx = p.x; b.lz = p.z; b.stuckT = 0; }
+    if (vis && b.tgt === vis) {
+      b.reactT -= dt;
+      if (b.reactT <= 0 && t >= b.nextFire && !p.relEnd && Math.abs(angDiff(p.yaw, want)) < .1) {
+        const hy = Math.random() < D.head ? (vis.cr ? 1.22 : 1.64) : (vis.cr ? .8 : 1.05), er = D.err * (1 + bd / 25), ex = (Math.random() - .5) * 2 * er, ey = (Math.random() - .5) * 2 * er;
+        const dx = vis.x - p.x, dy = vis.y + hy - 1.65, dz = vis.z - p.z, l = Math.hypot(dx, dy, dz) || 1;
+        this.onFire(p.id, { w: p.w, d: [dx / l + ex, dy / l + ey, dz / l + ex * .5] });
+        b.nextFire = t + W.rate * D.rate * (.9 + Math.random() * .4) * 1000; b.burst--;
+        if (b.burst <= 0 && W.rate < .3) { b.nextFire += (.3 + Math.random() * .5) * D.rate * 1000; b.burst = 3 + Math.floor(Math.random() * 5); }
+      }
     }
   }
 
