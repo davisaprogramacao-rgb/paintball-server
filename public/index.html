@@ -122,7 +122,7 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
 
 <div id="lobby" class="layer center">
   <div class="sub" style="margin:0">CÓDIGO DA SALA</div><div id="roomCode"></div>
-  <div id="modeRow"></div><div class="note" id="modeNote"></div><div id="gmRow"></div><div id="roundRow"></div>
+  <div id="modeRow"></div><div class="note" id="modeNote"></div><div id="gmRow"></div><div id="aiRowL"></div><div id="roundRow"></div>
   <div class="teams"><div class="col t0"><h3>AZUL</h3><div id="L0"></div></div><div class="col t1"><h3>VERMELHO</h3><div id="L1"></div></div></div>
   <div><button class="btn small" id="bSwitch">Trocar de Time</button><button class="btn small" id="bVoice">🎤 Ativar Voz</button></div>
   <button class="btn" id="bStart">Começar</button><div id="wait" class="note">Aguardando o anfitrião começar…</div>
@@ -697,7 +697,7 @@ const SHOP = {
   load() { try { const r = JSON.parse(localStorage.getItem(this.key) || 'null'); if (r && typeof r === 'object') { this.s.money = Math.max(0, Math.floor(Number(r.money)) || 0); this.s.owned = Array.isArray(r.owned) ? r.owned.filter(id => SHOP_ITEMS.some(i => i.id === id)) : []; this.s.equip = [0, 1, 2, 3].map(c => { const id = r.equip && r.equip[c]; return id && this.s.owned.includes(id) && SHOP_ITEMS.find(i => i.id === id).cls === c ? id : null; }); } else this.save(); } catch (e) {} },
   save() { try { localStorage.setItem(this.key, JSON.stringify(this.s)); } catch (e) {} this.paint(); },
   paint() { const t = '💰 ' + this.s.money.toLocaleString('pt-BR'); for (const id of ['cash', 'menuCash', 'shopCash']) { const e = document.getElementById(id); if (e) e.textContent = t; } },
-  earn(n, why) { n = Math.floor(n); if (LOCAL.on) n = Math.floor(n * LOCAL.diff.pay); if (!(n > 0)) return; this.s.money += n; this.save(); if (why) toast(`+${n} 💰 ${why}`, 900); },
+  earn(n, why) { n = Math.floor(n); if (LOCAL.on) n = Math.floor(n * LOCAL.diff.pay); else if (NET.botPay) n = Math.floor(n * NET.botPay); if (!(n > 0)) return; this.s.money += n; this.save(); if (why) toast(`+${n} 💰 ${why}`, 900); },
   has(id) { return this.s.owned.includes(id); },
   buy(id) { const it = SHOP_ITEMS.find(i => i.id === id); if (!it || this.has(id) || this.s.money < it.price) return false; this.s.money -= it.price; this.s.owned.push(id); this.s.equip[it.cls] = id; this.save(); if (NET.on && NET.ready) NET.track(); return true; },
   equip(cls, id) { if (id && !this.has(id)) return; this.s.equip[cls] = id || null; this.save(); if (NET.on && NET.ready) NET.track(); },
@@ -986,7 +986,7 @@ NET.diagnose = async () => {
   } catch (e) { return 'Não consegui falar com ' + HTTP_BASE + '. Confira se o endereço está certo e se o deploy terminou na Cloudflare.'; }
 };
 NET.send = (ev, payload) => { if (NET.ready && NET.ch) NET.ch.send({ type: 'broadcast', event: ev, payload }); };
-NET.track = () => { if (!NET.ch || !NET.ready) return; NET.ch.track({ id: NET.id, n: NET.name, t: NET.team, j: NET.joinT, s: NET.started ? 1 : 0, m: NET.mode, r: NET.rounds, g: NET.gm, v: VOICE.on ? 1 : 0, e: SHOP.s.equip }); NET.trackLobby(); };
+NET.track = () => { if (!NET.ch || !NET.ready) return; NET.ch.track({ id: NET.id, n: NET.name, t: NET.team, j: NET.joinT, s: NET.started ? 1 : 0, m: NET.mode, r: NET.rounds, g: NET.gm, ai: NET.ai | 0, v: VOICE.on ? 1 : 0, e: SHOP.s.equip }); NET.trackLobby(); };
 NET.trackLobby = () => {
   if (!NET.lobby || !NET.lobbyReady) return;
   try {
@@ -1067,10 +1067,10 @@ NET.onPresence = () => {
     const m = st[k] && st[k][0]; if (!m || typeof m.id !== 'string' || m.id.length > 16) continue; seen.add(m.id);
     let p = NET.players.get(m.id); if (!p) { p = newPlayer(m.id); NET.players.set(m.id, p); }
     if (m.id === NET.id) continue;
-    p.n = clean(m.n) || 'Jogador'; if (!NET.started) p.team = clamp(m.t | 0, -1, 1); p.g = clamp(m.g | 0, 0, 3); p.j = Number(m.j) || 0; p.s = m.s ? 1 : 0; p.m = clamp(m.m | 0, 1, 4); p.r = clamp(m.r | 0, 1, 9) || 3; p.v = m.v ? 1 : 0;
+    p.n = clean(m.n) || 'Jogador'; if (!NET.started) p.team = clamp(m.t | 0, -1, 1); p.g = clamp(m.g | 0, 0, 3); p.j = Number(m.j) || 0; p.s = m.s ? 1 : 0; p.m = clamp(m.m | 0, 1, 4); p.r = clamp(m.r | 0, 1, 9) || 3; p.v = m.v ? 1 : 0; p.ai = clamp(m.ai | 0, 0, 3);
   }
-  for (const [id, p] of NET.players) if (!seen.has(id)) { if (p.av) p.av.dispose(); NET.players.delete(id); if (G.phase !== 'menu') feed(`${p.n} saiu`); }
-  const host = sorted()[0]; NET.hostId = host.id; const hostP = NET.players.get(NET.hostId); if (!isHost() && hostP && !NET.started) { NET.mode = hostP.m; NET.rounds = hostP.r || 3; NET.gm = hostP.g | 0; }
+  for (const [id, p] of NET.players) if (!seen.has(id) && !p.bot) { if (p.av) p.av.dispose(); NET.players.delete(id); if (G.phase !== 'menu') feed(`${p.n} saiu`); }
+  const host = sorted()[0]; NET.hostId = host.id; const hostP = NET.players.get(NET.hostId); if (!isHost() && hostP && !NET.started) { NET.mode = hostP.m; NET.rounds = hostP.r || 3; NET.gm = hostP.g | 0; NET.ai = hostP.ai | 0; }
   const me = NET.players.get(NET.id); if (me) { me.team = NET.team; }
   if (!NET.started && NET.team < 0 && NET.ready) {
     const hs = NET.players.get(NET.hostId), cap = (hs && hs.id !== NET.id ? hs.m : NET.mode);
@@ -1083,16 +1083,17 @@ NET.onPresence = () => {
 };
 function showLobby() { $('roomCode').textContent = NET.code; renderLobby(); }
 function renderLobby() {
-  if (!NET.on) return; const hostP = NET.players.get(NET.hostId); if (hostP && !isHost()) { NET.mode = hostP.m; NET.rounds = hostP.r || 3; NET.gm = hostP.g | 0; }
+  if (!NET.on) return; const hostP = NET.players.get(NET.hostId); if (hostP && !isHost()) { NET.mode = hostP.m; NET.rounds = hostP.r || 3; NET.gm = hostP.g | 0; NET.ai = hostP.ai | 0; }
   const rr2 = $('roundRow'); rr2.textContent = ''; const lb = document.createElement('div'); lb.className = 'note'; lb.textContent = 'RODADAS (melhor de)'; rr2.appendChild(lb);
   for (const n of [1, 3, 5, 7, 9]) { const b = document.createElement('button'); b.className = 'btn small' + (NET.rounds === n ? ' sel' : ''); b.textContent = n; b.disabled = !isHost(); b.onclick = () => { NET.rounds = n; NET.track(); renderLobby(); }; rr2.appendChild(b); }
   for (const t of [0, 1]) { const box = $('L' + t); box.textContent = ''; for (const p of teamList(t)) { const d = document.createElement('div'); d.className = 'row' + (VOICE.talking(p.id) ? ' talk' : ''); d.textContent = p.n + (p.id === NET.id ? ' (você)' : '') + (p.id === NET.hostId ? ' ★' : '') + VOICE.tag(p.id); box.appendChild(d); } }
   const mr = $('modeRow'); mr.textContent = ''; for (let m = 1; m <= 4; m++) { const b = document.createElement('button'); b.className = 'btn small' + (NET.mode === m ? ' sel' : ''); b.textContent = `${m}v${m}`; b.disabled = !isHost(); b.onclick = () => { NET.mode = m; if (m < 2) NET.gm = 0; NET.track(); renderLobby(); }; mr.appendChild(b); }
-  const gr = $('gmRow'); gr.textContent = ''; GM_NAME.forEach((nm, g) => { const b = document.createElement('button'); const ok = g === 0 || NET.mode >= 2; b.className = 'btn small' + (NET.gm === g ? ' sel' : ''); b.textContent = nm; b.disabled = !isHost() || !ok; b.title = ok ? '' : 'Só em 2v2 ou mais'; b.onclick = () => { NET.gm = g; NET.track(); renderLobby(); }; gr.appendChild(b); });
+  const gr = $('gmRow'); gr.textContent = ''; GM_NAME.forEach((nm, g) => { const b = document.createElement('button'); const ok = g === 0 || NET.mode >= 2; b.className = 'btn small' + (NET.gm === g ? ' sel' : ''); b.textContent = nm; b.disabled = !isHost() || !ok; b.title = ok ? '' : 'Só em 2v2 ou mais'; b.onclick = () => { NET.gm = g; if (g === 3) NET.ai = 0; NET.track(); renderLobby(); }; gr.appendChild(b); });
+  const ar = $('aiRowL'); ar.textContent = ''; { const lb = document.createElement('div'); lb.className = 'note'; lb.textContent = 'IAs COMPLETAM OS TIMES'; ar.appendChild(lb); ['Desligado', 'Fácil', 'Normal', 'Difícil'].forEach((nm, i) => { const b = document.createElement('button'); const ok = NET.gm !== 3; b.className = 'btn small' + ((NET.ai | 0) === i && (ok || i === 0) ? ' sel' : ''); b.textContent = nm; b.disabled = !isHost() || (!ok && i > 0); b.title = ok ? '' : 'IAs não jogam Barra Bandeira'; b.onclick = () => { NET.ai = i; NET.track(); renderLobby(); }; ar.appendChild(b); }); }
   $('modeNote').textContent = isHost() ? 'Você é o anfitrião — escolha o modo' : 'Modo definido pelo anfitrião';
   const a = teamList(0).length, b = teamList(1).length; $('bStart').style.display = isHost() ? 'block' : 'none'; $('wait').style.display = isHost() ? 'none' : 'block';
-  $('bStart').disabled = !(a >= 1 && b >= 1 && a <= NET.mode && b <= NET.mode) || (NET.gm !== 0 && (a < 2 || b < 2)); $('bSwitch').disabled = false;
-  $('lmsg').textContent = a > NET.mode || b > NET.mode ? `Cada time comporta no máximo ${NET.mode} jogadores.` : (NET.gm !== 0 && (a < 2 || b < 2) ? 'Este modo precisa de 2 ou mais jogadores em cada time.' : '');
+  const useAI = (NET.ai | 0) > 0 && NET.gm !== 3; $('bStart').disabled = useAI ? !(a + b >= 1 && a <= NET.mode && b <= NET.mode && (NET.gm === 0 || NET.mode >= 2)) : (!(a >= 1 && b >= 1 && a <= NET.mode && b <= NET.mode) || (NET.gm !== 0 && (a < 2 || b < 2))); $('bSwitch').disabled = false;
+  $('lmsg').textContent = a > NET.mode || b > NET.mode ? `Cada time comporta no máximo ${NET.mode} jogadores.` : (useAI ? (NET.gm !== 0 && NET.mode < 2 ? 'Este modo precisa de 2v2 ou mais.' : `IAs ${['', 'fáceis', 'normais', 'difíceis'][NET.ai | 0]} vão completar os times até ${NET.mode}v${NET.mode}.`) : (NET.gm !== 0 && (a < 2 || b < 2) ? 'Este modo precisa de 2 ou mais jogadores em cada time.' : ''));
   VOICE.ui();
 }
 $('bSwitch').onclick = () => { const nt = 1 - NET.team, n = teamList(nt).length; if (n >= NET.mode) { NET.msg('Time cheio.'); return; } NET.team = nt; NET.track(); const me = NET.players.get(NET.id); if (me) me.team = nt; renderLobby(); };
@@ -1100,8 +1101,10 @@ $('bSwitch').onclick = () => { const nt = 1 - NET.team, n = teamList(nt).length;
 /* ================= PARTIDA ================= */
 function spawnFor(p) { const lst = teamList(p.team), i = Math.max(0, lst.findIndex(q => q.id === p.id)), n = lst.length; return { x: (i - (n - 1) / 2) * 3, z: p.team === 0 ? -ARENA + 2.2 : ARENA - 2.2, yaw: p.team === 0 ? Math.PI : 0 }; }
 function mySetGun(i) { ME.gSel = false; ME.w = i; ME.aimOn = false; ME.zoom2 = false; if (vmGun) vm.remove(vmGun); vmGun = makeGun(i, TEAM_COL[NET.team], SHOP.variant(i)); addHands(vmGun, NET.team); vmGun.traverse(o => { o.castShadow = false; }); vmGun.scale.setScalar(.78); vm.add(vmGun); vm.position.set(.22, -.2, -.38); ME.reloading = 0; NET.send('wp', { w: i }); updateHud(); AUD.click(); }
-$('bStart').onclick = () => { if (!isHost() || NET.started) return; NET.send('start', { m: NET.mode, r: NET.rounds, g: NET.gm }); };
-function rxStart(m) { if (!Number.isFinite(m.seed)) return; if (NET.started) { if (G.phase !== 'over') return; stopMatch(); hide('over'); } NET.mode = clamp(m.m | 0, 1, 4); NET.rounds = clamp(m.r | 0, 1, 9) || 3; NET.gm = clamp(m.g | 0, 0, 3); beginMatch(m.seed); }
+$('bStart').onclick = () => { if (!isHost() || NET.started) return; NET.send('start', { m: NET.mode, r: NET.rounds, g: NET.gm, ai: NET.gm === 3 ? 0 : NET.ai | 0 }); };
+function rxStart(m) { if (!Number.isFinite(m.seed)) return; if (NET.started) { if (G.phase !== 'over') return; stopMatch(); hide('over'); } NET.mode = clamp(m.m | 0, 1, 4); NET.rounds = clamp(m.r | 0, 1, 9) || 3; NET.gm = clamp(m.g | 0, 0, 3); NET.botPay = 0;
+  if (Array.isArray(m.bots) && !LOCAL.on) { NET.botPay = (AI_DIFF[m.ai] || AI_DIFF.normal).pay; m.bots.slice(0, 8).forEach((b, i) => { if (!b || typeof b.id !== 'string' || b.id.length > 16 || !/^bot/.test(b.id)) return; const p = newPlayer(b.id); p.bot = 1; p.n = clean(b.n) || '[IA]'; p.team = clamp(b.t | 0, 0, 1); p.j = 1e15 + i; p.w = clamp(b.w | 0, 0, 3); NET.players.set(b.id, p); }); }
+  beginMatch(m.seed); }
 const GM_NAME = ['Clássico', 'Nocaute', 'Infecção', 'Barra Bandeira'];
 const FL = { m: [null, null] };
 function beginMatch(seed) {
@@ -1139,7 +1142,7 @@ function rxRound(m) {
 }
 function rxFg(m) { if (!NET.started) return; G.phase = 'fight'; G.phaseT = Number(m.t) || ROUND_T; $('banner').textContent = ''; }
 
-function stopMatch() { NET.started = false; if (IS_TOUCH) G.locked = false; G.phase = 'menu'; disposeMap(); for (const b of balls) scene.remove(b.m); balls.length = 0; for (const p of NET.players.values()) { if (p.av) { p.av.dispose(); p.av = null; } } if (vmGun) { vm.remove(vmGun); vmGun = null; } $('scope').style.display = 'none'; camera.fov = 75; camera.updateProjectionMatrix(); }
+function stopMatch() { for (const [id, p] of NET.players) if (p.bot && !LOCAL.on) { if (p.av) p.av.dispose(); NET.players.delete(id); } NET.botPay = 0; NET.started = false; if (IS_TOUCH) G.locked = false; G.phase = 'menu'; disposeMap(); for (const b of balls) scene.remove(b.m); balls.length = 0; for (const p of NET.players.values()) { if (p.av) { p.av.dispose(); p.av = null; } } if (vmGun) { vm.remove(vmGun); vmGun = null; } $('scope').style.display = 'none'; camera.fov = 75; camera.updateProjectionMatrix(); }
 const killGoal = () => 3 + 2 * NET.mode;
 function rxEnd(m) {
   if (!NET.started || m.r !== G.round || G.phase === 'over') return; G.phase = 'end'; G.score = [m.s[0] | 0, m.s[1] | 0]; $('s0').textContent = G.score[0]; $('s1').textContent = G.score[1];
