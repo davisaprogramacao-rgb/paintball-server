@@ -43,11 +43,14 @@ input:focus{border-color:#fff}
 #hit.on{opacity:1;transition:none}#hit.hs{border-color:#ff3b30}
 #hp{position:absolute;left:20px;bottom:20px;width:min(260px,40vw)}
 #hpbar{height:16px;background:rgba(0,0,0,.6);border:2px solid #fff;border-radius:8px;overflow:hidden}#hpfill{height:100%;width:100%;background:linear-gradient(90deg,#ff3b30,#ffd23f,#3ddc84)}
+#shrow{display:flex;align-items:center;gap:8px;margin-bottom:5px}#shn{font-weight:900;min-width:34px;color:#8fd8ff;text-shadow:0 2px 0 #000}#shbar{flex:1;height:12px;background:rgba(0,0,0,.6);border:2px solid #fff;border-radius:7px;overflow:hidden}#shfill{height:100%;width:100%;background:linear-gradient(90deg,#2a6dff,#59c8ff);transition:width .15s}
+.dn.sh{color:#6fd0ff}
 #hpn{font-weight:900;margin-bottom:3px;text-shadow:0 2px 0 #000}
 #wep{position:absolute;right:20px;bottom:20px;text-align:right;text-shadow:0 2px 0 #000}
 #ammo{font-size:38px;font-weight:900}#wname{letter-spacing:.15em;font-size:14px}
 #wlist{display:flex;gap:6px;justify-content:flex-end;margin-top:6px}
-#wlist i{font-style:normal;font-size:12px;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.55);border:2px solid transparent}#wlist i.on{border-color:var(--y);color:var(--y)}
+#wlist i{font-style:normal;font-size:12px;position:relative;width:74px;height:42px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:rgba(0,0,0,.55);border:2px solid transparent;overflow:hidden}#wlist i.on{border-color:var(--y);color:var(--y);background:rgba(40,34,0,.6)}
+#wlist i img{max-width:96%;max-height:34px;object-fit:contain;filter:drop-shadow(0 2px 2px #000)}#wlist i b{position:absolute;left:4px;top:1px;font-size:10px;color:#fff;text-shadow:0 1px 0 #000}#wlist i.on b{color:var(--y)}#wlist i span{font-size:10px;font-weight:800}
 #feed{position:absolute;right:14px;top:56px;text-align:right;font-size:14px;text-shadow:0 1px 0 #000}#feed div{margin:2px 0;padding:3px 8px;background:rgba(0,0,0,.5);border-radius:6px}
 #banner{position:absolute;left:0;right:0;top:24%;text-align:center;font-size:clamp(28px,6vw,64px);font-weight:900;text-shadow:0 4px 0 #000;letter-spacing:.08em}
 #toast{position:absolute;left:50%;top:60%;transform:translateX(-50%);font-size:18px;text-shadow:0 2px 0 #000;opacity:0;transition:.3s}#toast.on{opacity:1}
@@ -135,7 +138,7 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
   <div id="score"><span id="s0">0</span><div id="sinfo"></div><span id="s1">0</span></div>
   <div id="voicebtn"></div><div id="cross"></div><div id="hit"></div>
   <div id="feed"></div><div id="banner"></div><div id="toast"></div><div id="spec"></div>
-  <div id="hp"><div id="hpn">100</div><div id="hpbar"><div id="hpfill"></div></div></div>
+  <div id="hp"><div id="shrow"><div id="shn">100</div><div id="shbar"><div id="shfill"></div></div></div><div id="hpn">100</div><div id="hpbar"><div id="hpfill"></div></div></div>
   <div id="wep"><div id="ammo"></div><div id="wname"></div><div id="gren" style="font-size:14px;margin-top:3px;opacity:.9"></div><div id="wlist"></div></div>
 </div>
 
@@ -735,6 +738,7 @@ function shopMakeThumbs() {
       cam.position.set(c.x + fit, c.y + sz.y * .05, c.z); cam.lookAt(c); r.render(sc, cam); shopThumbs[key] = cv.toDataURL('image/png'); sc.remove(g);
     };
     for (let k = 0; k < 4; k++) snap('base' + k, makeGun(k, 0));
+    snap('gren', makeGrenadeModel(TEAM_COL[0]));
     for (const it of SHOP_ITEMS) snap(it.id, SHOP_BUILD[it.id]());
     pm.dispose(); r.dispose(); r.forceContextLoss(); shopThumbs._done = true;
   } catch (e) { console.warn('Miniaturas da loja indisponíveis', e); shopThumbs._done = true; }
@@ -761,7 +765,7 @@ function showElim(k, wv, hs, dm) {
   const e = $('elim'), w = wInfo(wv); e.innerHTML = `<div class="el1">VOCÊ FOI PINTADO POR</div><div class="el2">${tc(k.team, k.n)}</div><div class="el3">${wIcon(wv)}<span>${w.n || 'TINTA'}${hs ? ' · 💀 CABEÇA' : ''}</span></div>`;
   e.classList.add('on'); clearTimeout(showElim.t); showElim.t = setTimeout(() => e.classList.remove('on'), 3400);
 }
-function dmgNum(d, hs) { const e = document.createElement('div'); e.className = 'dn' + (hs ? ' hs' : ''); e.textContent = Math.round(Number(d) || 0); e.style.left = (50 + (Math.random() - .5) * 8) + '%'; $('hud').appendChild(e); setTimeout(() => e.remove(), 900); }
+function dmgNum(d, hs, sh) { const e = document.createElement('div'); e.className = 'dn' + (hs ? ' hs' : '') + (sh ? ' sh' : ''); e.textContent = Math.round(Number(d) || 0); e.style.left = (50 + (Math.random() - .5) * 8) + '%'; $('hud').appendChild(e); setTimeout(() => e.remove(), 900); }
 (function () { const e = document.createElement('div'); e.id = 'elim'; $('hud').appendChild(e); })();
 function statBars(cls, key) {
   const id = key.startsWith('base') ? null : key, set = [weaponFor(cls, null), ...SHOP_ITEMS.filter(i => i.cls === cls).map(i => weaponFor(cls, i.id))], W = weaponFor(cls, id);
@@ -889,7 +893,7 @@ function updateBalls(dt) {
 /* ================= ESTADO ================= */
 const NET = { on: false, id: Math.random().toString(36).slice(2, 10), name: '', code: '', team: -1, mode: 2, joinT: 0, sb: null, ch: null, lobby: null, lobbyReady: false, ready: false, started: false, players: new Map(), hostId: null, searching: false, rounds: 3, gm: 0 };
 const G = { phase: 'menu', round: 0, score: [0, 0], kills: [0, 0], phaseT: 0, locked: false, keys: {}, mouse: false, aim: false, feed: [], sendT: 0, spec: null, lastEnd: 0, gm: 0, caps: [0, 0], flag: [null, null] };
-const ME = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0, hp: 100, alive: true, w: 2, ammo: [], reloading: 0, cd: 0, ground: true, kick: 0, spawn: 0, jailed: false };
+const ME = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0, hp: 100, sh: 100, alive: true, w: 2, ammo: [], reloading: 0, cd: 0, ground: true, kick: 0, spawn: 0, jailed: false };
 
 /* ================= CONTROLES REMAPEÁVEIS ================= */
 const CONTROL_DEFAULTS = {
@@ -1151,7 +1155,7 @@ function rxRound(m) {
   hide('over'); $('banner').textContent = ''; $('paint').textContent = ''; ME.respT = 0; ME.jailed = false;
   for (const p of NET.players.values()) { const a = sp.get(p.id); if (a) { p.team = a[1] | 0; p.x = a[2]; p.z = a[3]; p.yaw = a[4]; p.y = 0; } p.alive = true; p.jailed = false; p.hp = 100; p.deadT = 0; p.tgt = null; if (p.av) { if (p.avTeam !== p.team) { p.av.dispose(); p.av = null; } else { p.av.first = true; p.av.dead = 0; p.av.clearPaint(); } } }
   const me = NET.players.get(NET.id), a = sp.get(NET.id); if (a) { NET.team = a[1] | 0; if (me) me.team = NET.team; ME.x = a[2]; ME.z = a[3]; ME.yaw = a[4]; }
-  Object.assign(ME, { y: 0, vx: 0, vz: 0, vy: 0, pitch: 0, hp: 100, alive: true, reloading: 0, cd: 0 }); ME.ammo = WEAPONS.map((w, i) => WPN(i).mag); ME.gr = GRENADE.count; ME.grRel = 0; ME.kits = 1; ME.healing = 0; G.spec = null; clearGrens();
+  Object.assign(ME, { y: 0, vx: 0, vz: 0, vy: 0, pitch: 0, hp: 100, sh: 100, alive: true, reloading: 0, cd: 0 }); ME.ammo = WEAPONS.map((w, i) => WPN(i).mag); ME.gr = GRENADE.count; ME.grRel = 0; ME.kits = 1; ME.healing = 0; G.spec = null; clearGrens();
   mySetGun(ME.w); $('spec').textContent = ''; updateHud(); AUD.click(); NET.track();
 }
 function rxFg(m) { if (!NET.started) return; G.phase = 'fight'; G.phaseT = Number(m.t) || ROUND_T; $('banner').textContent = ''; }
@@ -1193,11 +1197,32 @@ function fire() {
   }
   if (ME.ammo[ME.w] <= 0) startReload(); updateHud();
 }
-const grens = [], booms = [], grenG = new THREE.SphereGeometry(.14, 10, 8);
+
+/* ---- granada de tinta: modelo detalhado (corpo segmentado, faixa do time, alavanca, pino, LED piscando) ---- */
+const GRN = {
+  dark: new THREE.MeshStandardMaterial({ color: 0x38452f, roughness: .5, metalness: .55 }), steel: new THREE.MeshStandardMaterial({ color: 0xc2c6cf, roughness: .28, metalness: .92 }), gold: new THREE.MeshStandardMaterial({ color: 0xd9b44a, roughness: .3, metalness: .9 }),
+  band: {}, led: {}, trail: {},
+  g: { body: new THREE.SphereGeometry(.1, 24, 18), mer: new THREE.TorusGeometry(.1, .0055, 6, 28), lat: new THREE.TorusGeometry(1, .0055, 6, 28), eq: new THREE.TorusGeometry(.102, .017, 8, 30), neck: new THREE.CylinderGeometry(.033, .04, .05, 12), cap: new THREE.CylinderGeometry(.044, .044, .022, 14), lever: new THREE.BoxGeometry(.012, .17, .038), pin: new THREE.TorusGeometry(.028, .0045,6, 14), led: new THREE.SphereGeometry(.013, 8, 6), dot: new THREE.SphereGeometry(.035, 6, 5), sph: new THREE.SphereGeometry(1, 18, 14), ring: new THREE.RingGeometry(.86, 1, 44) },
+};
+function makeGrenadeModel(col, blink) {
+  const g = new THREE.Group(), G_ = GRN.g, bm = GRN.band[col] || (GRN.band[col] = new THREE.MeshStandardMaterial({ color: col, roughness: .35, metalness: .2, emissive: col, emissiveIntensity: .35 }));
+  g.add(new THREE.Mesh(G_.body, GRN.dark));
+  for (let k = 0; k < 4; k++) { const r = new THREE.Mesh(G_.mer, GRN.dark); r.rotation.y = k * Math.PI / 4; r.scale.setScalar(1.012); g.add(r); }
+  for (const y of [-.052, .052]) { const r = new THREE.Mesh(G_.lat, GRN.dark); r.rotation.x = Math.PI / 2; r.position.y = y; r.scale.setScalar(.0854 * 1.012); g.add(r); }
+  const eq = new THREE.Mesh(G_.eq, bm); eq.rotation.x = Math.PI / 2; g.add(eq);
+  const neck = new THREE.Mesh(G_.neck, GRN.steel); neck.position.y = .118; g.add(neck);
+  const cap = new THREE.Mesh(G_.cap, GRN.steel); cap.position.y = .15; g.add(cap);
+  const lever = new THREE.Mesh(G_.lever, GRN.steel); lever.position.set(.07, .062, 0); lever.rotation.z = -.42; g.add(lever);
+  const pin = new THREE.Mesh(G_.pin, GRN.gold); pin.position.set(-.034, .152, 0); pin.rotation.y = Math.PI / 2; g.add(pin);
+  let lm = GRN.led[col]; if (blink || !lm) lm = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 2.2, roughness: .3 }); if (!blink) GRN.led[col] = lm;
+  const led = new THREE.Mesh(G_.led, lm); led.position.set(0, .165, 0); g.add(led); g.userData.led = led;
+  return g;
+}
+const grens = [], booms = [], trails = [];
 function startGrenReload() { if (!ME.alive || ME.grRel > 0 || ME.gr >= GRENADE.count) return; ME.grRel = GRENADE.rel; AUD.reload(); NET.send('rl', { g: 1 }); updateHud(); }
 function selectGren() {
   ME.gSel = true; ME.aimOn = false; ME.zoom2 = false; if (vmGun) vm.remove(vmGun); vmGun = new THREE.Group();
-  const col = TEAM_COL[NET.team], b = new THREE.Mesh(grenG, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: .6, roughness: .4 })); b.scale.setScalar(1.6); vmGun.add(b);
+  const col = TEAM_COL[NET.team], b = makeGrenadeModel(col, false); b.scale.setScalar(.55); b.position.set(-.01, .0, 0); b.rotation.set(.2, .6, -.12); vmGun.add(b);
   const hand = new THREE.Mesh(new THREE.BoxGeometry(.11, .11, .16), new THREE.MeshStandardMaterial({ color: 0xe0ac82, roughness: .8 })); hand.position.set(.02, -.1, .08); vmGun.add(hand);
   vm.add(vmGun); vm.position.set(.22, -.2, -.38); ME.reloading = 0; updateHud(); AUD.click();
 }
@@ -1210,22 +1235,33 @@ function throwGrenade() {
   if (!NET.started || G.phase !== 'fight' || ME.jailed || !(ME.gr > 0) || ME.grRel > 0 || (ME.grCd || 0) > T) return; ME.gr--; ME.grCd = T + GRENADE.cd; camera.getWorldDirection(_d);
   const q4 = (v) => Math.round(v * 1e4) / 1e4; NET.send('g', { d: [q4(_d.x), q4(_d.y), q4(_d.z)] }); if (ME.gr <= 0) startGrenReload(); updateHud();
 }
-function clearGrens() { for (const g of grens) scene.remove(g.m); grens.length = 0; }
+function clearGrens() { for (const g of grens) { scene.remove(g.m); if (g.led) g.led.material.dispose(); } grens.length = 0; for (const b of booms) { scene.remove(b.m); b.m.material.dispose(); } booms.length = 0; for (const t of trails) scene.remove(t.m); trails.length = 0; }
 function rxGr(m) {
   if (!NET.started || !MAP || !Array.isArray(m.o) || !Array.isArray(m.v)) return; const p = NET.players.get(m.i), team = p ? p.team : 0;
-  const mesh = new THREE.Mesh(grenG, new THREE.MeshStandardMaterial({ color: TEAM_COL[team], emissive: TEAM_COL[team], emissiveIntensity: .6, roughness: .4 })); scene.add(mesh);
-  grens.push({ k: m.k, m: mesh, team, x: m.o[0], y: m.o[1], z: m.o[2], vx: m.v[0], vy: m.v[1], vz: m.v[2] }); AUD.click();
+  const mesh = makeGrenadeModel(TEAM_COL[team], true); mesh.scale.setScalar(1.3); scene.add(mesh);
+  grens.push({ k: m.k, m: mesh, led: mesh.userData.led, t0: T, tr: 0, team, x: m.o[0], y: m.o[1], z: m.o[2], vx: m.v[0], vy: m.v[1], vz: m.v[2] }); AUD.click();
 }
 function rxGx(m) {
-  const i = grens.findIndex(g => g.k === m.k), team = i >= 0 ? grens[i].team : 0; if (i >= 0) { scene.remove(grens[i].m); grens.splice(i, 1); }
+  const i = grens.findIndex(g => g.k === m.k), team = i >= 0 ? grens[i].team : 0; if (i >= 0) { scene.remove(grens[i].m); if (grens[i].led) grens[i].led.material.dispose(); grens.splice(i, 1); }
   for (let n = 0; n < 16; n++) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * GRENADE.radius * .8; addSplat(team, m.x + Math.cos(a) * r, .02, m.z + Math.sin(a) * r, 0, 1, 0); }
-  burst(team, m.x, m.y + .2, m.z, 0, 1, 0, 40);
-  const b = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: TEAM_COL[team], transparent: true, opacity: .55 })); b.position.set(m.x, m.y + .4, m.z); scene.add(b); booms.push({ m: b, t: 0 });
+  burst(team, m.x, m.y + .2, m.z, 0, 1, 0, 70); burst(team, m.x, m.y + .3, m.z, 0, .3, 0, 30);
+  const col = TEAM_COL[team], mk = (geo, color, op, x, y, z, rot) => { const mm = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide })); mm.position.set(x, y, z); if (rot) mm.rotation.x = -Math.PI / 2; scene.add(mm); return mm; };
+  const gy = Math.max(.06, Math.min(m.y, 1.2));
+  booms.push({ m: mk(GRN.g.sph, 0xffffff, .95, m.x, m.y + .4, m.z), t: 0, life: .14, f(b) { b.m.scale.setScalar(.6 + b.t * 26); b.m.material.opacity = Math.max(0, .95 - b.t * 7); } });
+  booms.push({ m: mk(GRN.g.sph, col, .6, m.x, m.y + .4, m.z), t: 0, life: .42, f(b) { b.m.scale.setScalar(.5 + Math.sqrt(b.t) * 8.5); b.m.material.opacity = Math.max(0, .6 - b.t * 1.45); } });
+  booms.push({ m: mk(GRN.g.ring, col, .85, m.x, .07, m.z, true), t: 0, life: .55, f(b) { b.m.scale.setScalar(1 + b.t / .55 * GRENADE.radius * 1.15); b.m.material.opacity = Math.max(0, .85 * (1 - b.t / .55)); } });
+  booms.push({ m: mk(GRN.g.ring, 0xffffff, .6, m.x, .09, m.z, true), t: 0, life: .35, f(b) { b.m.scale.setScalar(1 + b.t / .35 * GRENADE.radius * .8); b.m.material.opacity = Math.max(0, .6 * (1 - b.t / .35)); } });
   AUD.shoot(3);
 }
 function updateGrens(dt) {
-  for (const g of grens) { stepGrenade(g, Math.min(dt, .05), MAP.cols); g.m.position.set(g.x, g.y, g.z); g.m.rotation.x += dt * 8; }
-  for (let i = booms.length - 1; i >= 0; i--) { const b = booms[i]; b.t += dt; b.m.scale.setScalar(.5 + b.t * 14); b.m.material.opacity = Math.max(0, .55 - b.t * 1.6); if (b.t > .35) { scene.remove(b.m); booms.splice(i, 1); } }
+  for (const g of grens) {
+    stepGrenade(g, Math.min(dt, .05), MAP.cols); g.m.position.set(g.x, g.y, g.z); const sp = Math.hypot(g.vx, g.vy, g.vz);
+    if (sp > 1.2) { g.m.rotation.x += dt * Math.min(11, sp * .7); g.m.rotation.z += dt * Math.min(6, sp * .4); }
+    const ph = clamp((T - g.t0) / GRENADE.fuse, 0, 1), hz = 3 + 15 * ph * ph, on = Math.sin(T * hz * TAU) > 0; if (g.led) { g.led.material.emissiveIntensity = on ? 4.5 : .3; g.led.scale.setScalar(on ? 1.5 : 1); }
+    g.tr -= dt; if (sp > 3 && g.tr <= 0 && trails.length < 40) { g.tr = .035; const tm = GRN.trail[g.team] || (GRN.trail[g.team] = new THREE.MeshBasicMaterial({ color: TEAM_COL[g.team] })), d = new THREE.Mesh(GRN.g.dot, tm); d.position.set(g.x, g.y, g.z); scene.add(d); trails.push({ m: d, t: 0 }); }
+  }
+  for (let i = trails.length - 1; i >= 0; i--) { const t = trails[i]; t.t += dt; t.m.scale.setScalar(Math.max(.01, 1 - t.t / .4)); if (t.t > .4) { scene.remove(t.m); trails.splice(i, 1); } }
+  for (let i = booms.length - 1; i >= 0; i--) { const b = booms[i]; b.t += dt; b.f(b); if (b.t > b.life) { scene.remove(b.m); b.m.material.dispose(); booms.splice(i, 1); } }
 }
 function startReload() { if (ME.gSel) return startGrenReload(); if (ME.reloading > 0 || ME.ammo[ME.w] >= WPN(ME.w).mag) return; ME.reloading = WPN(ME.w).rel; AUD.reload(); NET.send('rl', {}); }
 function rxShot(m) {
@@ -1241,8 +1277,8 @@ function screenSplat(team, n) {
 function rxHit(m) {
   const d = clamp(Number(m.d) || 0, 0, 400), tp = NET.players.get(m.to), src = NET.players.get(m.i);
   if (tp && tp.id !== NET.id) { tp.hp = clamp(Number(m.hp) || 0, 0, 100); if (tp.av && src) tp.av.addPaint(src.team, Math.ceil(d / 12)); }
-  if (m.i === NET.id) { dmgNum(m.d, m.hs); SHOP.earn(m.hs ? 8 : 5); const he = $('hit'); he.className = 'on' + (m.hs ? ' hs' : ''); setTimeout(() => he.className = '', 120); AUD.hit(); }
-  if (m.to === NET.id) { ME.healing = 0; ME.hp = clamp(Number(m.hp) || 0, 0, 100); $('dmg').style.opacity = 1; setTimeout(() => $('dmg').style.opacity = 0, 80); AUD.hurt(); if (src) screenSplat(src.team, Math.min(6, 1 + Math.ceil(d / 18))); updateHud(); }
+  if (m.i === NET.id) { dmgNum(m.d, m.hs, (Number(m.sa) || 0) >= (Number(m.d) || 1)); SHOP.earn(m.hs ? 8 : 5); const he = $('hit'); he.className = 'on' + (m.hs ? ' hs' : ''); setTimeout(() => he.className = '', 120); AUD.hit(); }
+  if (m.to === NET.id) { ME.healing = 0; ME.hp = clamp(Number(m.hp) || 0, 0, 100); if (m.sh !== undefined) ME.sh = clamp(Number(m.sh) || 0, 0, 100); $('dmg').style.opacity = 1; setTimeout(() => $('dmg').style.opacity = 0, 80); AUD.hurt(); if (src) screenSplat(src.team, Math.min(6, 1 + Math.ceil(d / 18))); updateHud(); }
 }
 function rxDead(m) { markDead(m.i, m.by, m.hs, m.wv, m.d); if (Array.isArray(m.kl)) G.kills = [m.kl[0] | 0, m.kl[1] | 0]; }
 function markDead(id, by, hs, wv, dm) {
@@ -1253,7 +1289,7 @@ function markDead(id, by, hs, wv, dm) {
   feed(`${k ? tc(k.team, k.n) : '?'} ${wIcon(wv)}${hs ? ' 💀' : ''} ${tc(p.team, p.n)}`);
 }
 function respawnMe(m) {
-  Object.assign(ME, { x: m.x, z: m.z, y: 0, vx: 0, vz: 0, vy: 0, yaw: m.yaw, pitch: 0, hp: 100, alive: true, jailed: false, reloading: 0, cd: 0, respT: 0, tele: false }); ME.ammo = WEAPONS.map((w, i) => WPN(i).mag); ME.gr = GRENADE.count; ME.grRel = 0; ME.kits = 1; ME.healing = 0;
+  Object.assign(ME, { x: m.x, z: m.z, y: 0, vx: 0, vz: 0, vy: 0, yaw: m.yaw, pitch: 0, hp: 100, sh: 100, alive: true, jailed: false, reloading: 0, cd: 0, respT: 0, tele: false }); ME.ammo = WEAPONS.map((w, i) => WPN(i).mag); ME.gr = GRENADE.count; ME.grRel = 0; ME.kits = 1; ME.healing = 0;
   if (Number.isFinite(m.t)) NET.team = m.t | 0; const me = NET.players.get(NET.id); if (me) { me.alive = true; me.team = NET.team; }
   mySetGun(ME.w); vm.visible = true; $('spec').textContent = ''; $('paint').textContent = ''; updateHud(); toast('DE VOLTA AO JOGO!', 1200);
 }
@@ -1263,7 +1299,7 @@ function rxResp(m) {
 }
 function rxJail(m) {
   const p = NET.players.get(m.i); if (!p) return; p.alive = true; p.jailed = true; p.hp = 100; p.deadT = 0; p.x = m.x; p.z = m.z; p.y = 0; p.tgt = null; if (p.av) { p.av.clearPaint(); p.av.dead = 0; p.av.first = true; }
-  if (m.i === NET.id) { Object.assign(ME, { alive: true, jailed: true, hp: 100, x: m.x, z: m.z, y: 0, vx: 0, vz: 0, respT: 0 }); vm.visible = true; updateHud(); toast('PRESO! Espere um colega te libertar', 2500); }
+  if (m.i === NET.id) { Object.assign(ME, { alive: true, jailed: true, hp: 100, sh: 100, x: m.x, z: m.z, y: 0, vx: 0, vz: 0, respT: 0 }); vm.visible = true; updateHud(); toast('PRESO! Espere um colega te libertar', 2500); }
 }
 function rxTeam(m) {
   const p = NET.players.get(m.i); if (!p) return; p.team = clamp(m.t | 0, 0, 1); if (p.av) { p.av.dispose(); p.av = null; }
@@ -1278,9 +1314,14 @@ function rxEv(m) {
 function rxFix(m) { if (![m.x, m.y, m.z].every(Number.isFinite)) return; ME.x = m.x; ME.y = m.y; ME.z = m.z; ME.vx = ME.vz = 0; }
 /* ================= HUD ================= */
 function updateHud() {
-  const W = WPN(ME.w), gs = !!ME.gSel; $('hpn').textContent = Math.max(0, Math.round(ME.hp)); $('hpfill').style.width = clamp(ME.hp, 0, 100) + '%';
+  const W = WPN(ME.w), gs = !!ME.gSel; $('hpn').textContent = Math.max(0, Math.round(ME.hp)); $('hpfill').style.width = clamp(ME.hp, 0, 100) + '%'; $('shn').textContent = Math.max(0, Math.round(ME.sh || 0)); $('shfill').style.width = clamp(ME.sh || 0, 0, 100) + '%';
   $('ammo').textContent = gs ? (ME.grRel > 0 ? '⟳' : (ME.gr ?? 0) + ' / ' + GRENADE.count) : (ME.reloading > 0 ? '⟳' : (ME.ammo[ME.w] ?? 0) + ' / ' + W.mag); $('wname').textContent = gs ? 'GRANADA DE TINTA' : W.n;
-  if ($('wlist').children.length !== 5) { $('wlist').textContent = ''; [...WEAPONS.map(w => w.id.toUpperCase()), 'GRANADA'].forEach((n, i) => { const e = document.createElement('i'); e.textContent = (i + 1) + ' ' + n; $('wlist').appendChild(e); }); }
+  const wl = $('wlist'), sig = [0, 1, 2, 3].map(i => SHOP.variant(i) || '-').join() + (shopThumbs._done ? 1 : 0);
+  if (wl.children.length !== 5 || wl.dataset.sig !== sig) {
+    wl.textContent = ''; wl.dataset.sig = sig;
+    for (let i = 0; i < 5; i++) { const e = document.createElement('i'), nb = document.createElement('b'); nb.textContent = i + 1; e.appendChild(nb); const url = shopThumbs[i < 4 ? (SHOP.variant(i) || 'base' + i) : 'gren'];
+      if (url) { const im = document.createElement('img'); im.src = url; im.alt = i < 4 ? WPN(i).n : 'Granada'; e.appendChild(im); } else { const sp = document.createElement('span'); sp.textContent = i < 4 ? WPN(i).n.replace('PAINT ', '') : '💣'; e.appendChild(sp); } wl.appendChild(e); }
+  }
   [...$('wlist').children].forEach((e, i) => e.classList.toggle('on', i === (gs ? 4 : ME.w))); $('gren').textContent = '💣 G · ' + (ME.gr ?? 0) + '   ✚ H · ' + (ME.healing > 0 ? 'CURANDO ' + Math.ceil(ME.healing) + 's' : (ME.kits ?? 0));
   $('s0').textContent = G.score[0]; $('s1').textContent = G.score[1];
 }
@@ -1580,13 +1621,13 @@ const LOCAL = {
   stop() { LOCAL.on = false; clearInterval(LOCAL.tickId); for (const t of LOCAL.timers) clearTimeout(t); LOCAL.timers = []; LOCAL.bots = []; LOCAL.all = []; LOCAL.grens = []; LOCAL.phase = 'idle'; },
   begin(m, diff) {
     Object.assign(LOCAL, { on: true, diff, bots: [], round: 0, wins: [0, 0], kills: [0, 0], phase: 'idle', fightT: 0, grens: [], gk: 0, healT: 0, kits: 1, sendT: 0, last: performance.now(), timers: [] });
-    const me = LOCAL.me = { id: NET.id, n: NET.name, team: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch: false, alive: true, hp: 100, isMe: true };
+    const me = LOCAL.me = { id: NET.id, n: NET.name, team: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, crouch: false, alive: true, hp: 100, sh: 100, isMe: true };
     LOCAL.stats = new Map(); LOCAL.stats.set(me.id, { id: me.id, n: me.n, t: 0, k: 0, d: 0, hs: 0 });
     const names = AI_NAMES.slice().sort(() => Math.random() - .5); let ni = 0;
     for (let t = 0; t < 2; t++) for (let i = 0; i < (t === 0 ? m - 1 : m); i++) {
       const id = 'bot' + t + i, n = '[IA] ' + names[ni % names.length], p = newPlayer(id); p.n = n; p.team = t; p.j = NET.joinT + 1 + ni; ni++; NET.players.set(id, p);
       const w = [2, 2, 2, 1, 1, 3, 0][Math.floor(Math.random() * 7)];
-      LOCAL.bots.push({ id, n, team: t, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, alive: true, hp: 100, w, ammo: WEAPONS[w].mag, cd: 1, rel: 0, burst: 4, losT: Math.random() * .15, vis: null, tgt: null, reactT: 0, seen: 9, strafe: 1, strafeT: 0, goal: null, goalT: 0, lx: 0, lz: 0, stuckT: 0, detour: 0, detourT: 0, last: null });
+      LOCAL.bots.push({ id, n, team: t, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, alive: true, hp: 100, sh: 100, w, ammo: WEAPONS[w].mag, cd: 1, rel: 0, burst: 4, losT: Math.random() * .15, vis: null, tgt: null, reactT: 0, seen: 9, strafe: 1, strafeT: 0, goal: null, goalT: 0, lx: 0, lz: 0, stuckT: 0, detour: 0, detourT: 0, last: null });
       LOCAL.stats.set(id, { id, n, t, k: 0, d: 0, hs: 0 });
     }
     LOCAL.all = [me, ...LOCAL.bots];
@@ -1600,12 +1641,12 @@ const LOCAL = {
   },
   startRound() {
     LOCAL.round++; LOCAL.kills = [0, 0]; LOCAL.fightT = 0; LOCAL.phase = 'count'; LOCAL.kits = 1; LOCAL.healT = 0; LOCAL.grens = [];
-    const sp = []; for (const e of LOCAL.all) { const p = NET.players.get(e.id), s = spawnFor(p); e.alive = true; e.hp = 100; e.x = s.x; e.z = s.z; e.y = 0; e.yaw = s.yaw; e.vx = e.vz = 0; if (!e.isMe) { e.tgt = null; e.goal = null; e.cd = 1; e.rel = 0; e.ammo = WEAPONS[e.w].mag; } sp.push([e.id, e.team, s.x, s.z, s.yaw]); }
+    const sp = []; for (const e of LOCAL.all) { const p = NET.players.get(e.id), s = spawnFor(p); e.alive = true; e.hp = 100; e.sh = 100; e.x = s.x; e.z = s.z; e.y = 0; e.yaw = s.yaw; e.vx = e.vz = 0; if (!e.isMe) { e.tgt = null; e.goal = null; e.cd = 1; e.rel = 0; e.ammo = WEAPONS[e.w].mag; } sp.push([e.id, e.team, s.x, s.z, s.yaw]); }
     LOCAL.emit('rd', { r: LOCAL.round, s: LOCAL.wins.slice(), sp });
     LOCAL.later(() => { LOCAL.phase = 'fight'; LOCAL.emit('fg', { t: ROUND_T }); }, COUNT_T);
   },
   respawn(e) {
-    if (LOCAL.phase !== 'fight' || e.alive) return; const p = NET.players.get(e.id), s = spawnFor(p); e.alive = true; e.hp = 100; e.x = s.x; e.z = s.z; e.yaw = s.yaw; e.vx = e.vz = 0; e.tgt = null; e.goal = null; e.cd = 1.2; e.rel = 0; if (!e.isMe) e.ammo = WEAPONS[e.w].mag; else { LOCAL.kits = 1; LOCAL.healT = 0; }
+    if (LOCAL.phase !== 'fight' || e.alive) return; const p = NET.players.get(e.id), s = spawnFor(p); e.alive = true; e.hp = 100; e.sh = 100; e.x = s.x; e.z = s.z; e.yaw = s.yaw; e.vx = e.vz = 0; e.tgt = null; e.goal = null; e.cd = 1.2; e.rel = 0; if (!e.isMe) e.ammo = WEAPONS[e.w].mag; else { LOCAL.kits = 1; LOCAL.healT = 0; }
     LOCAL.emit('resp', { i: e.id, x: s.x, z: s.z, yaw: s.yaw, t: e.team });
   },
   roundEnd(w) {
@@ -1617,8 +1658,8 @@ const LOCAL = {
     LOCAL.later(() => { LOCAL.phase = 'over'; LOCAL.emit('over', { s: LOCAL.wins.slice(), w: win, st: [...LOCAL.stats.values()] }); }, 4);
   },
   damage(sh, e, dmg, hs, wid) {
-    if (!e.alive || dmg <= 0) return; e.hp -= dmg; if (e.isMe) LOCAL.healT = 0;
-    LOCAL.emit('hit', { i: sh.id, to: e.id, d: Math.round(dmg), hp: Math.max(0, Math.round(e.hp)), hs: hs ? 1 : 0, v: wid || '' });
+    if (!e.alive || dmg <= 0) return; const ab = Math.min(e.sh || 0, dmg); e.sh = (e.sh || 0) - ab; e.hp -= dmg - ab; if (e.isMe) LOCAL.healT = 0;
+    LOCAL.emit('hit', { i: sh.id, to: e.id, d: Math.round(dmg), hp: Math.max(0, Math.round(e.hp)), sh: Math.round(e.sh), sa: Math.round(ab), hs: hs ? 1 : 0, v: wid || '' });
     if (e.hp > 0) return;
     e.alive = false; e.hp = 0; if (e.isMe) LOCAL.healT = 0; const ss = LOCAL.stats.get(sh.id), es = LOCAL.stats.get(e.id); if (ss && sh.team !== e.team) { ss.k++; if (hs) ss.hs++; } if (es) es.d++; if (sh.team !== e.team) LOCAL.kills[sh.team]++;
     LOCAL.emit('dead', { i: e.id, by: sh.id, hs: hs ? 1 : 0, kl: LOCAL.kills.slice(), wv: wid || '', d: Math.round(dmg) });
