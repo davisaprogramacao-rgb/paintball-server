@@ -2,6 +2,7 @@
 // munição, dano, mortes, prisão, bandeiras, placar e ranking. O cliente só envia intenções.
 import { ARENA, GRENADE, stepGrenade, WEAPONS, SHOP_STATS, weaponFor, BASE_Z, FLAG_POS, JAIL_POS, genCols, collideCols, rayCols, raySphere } from "./shared.js";
 
+export const SHIELD = 100; // escudo extra (estilo Fortnite): absorve o dano antes da vida
 export const COUNT_T = 3.5, ROUND_T = 120, END_T = 4, CAP_GOAL = 3;
 export const GM = { CLASSIC: 0, KO: 1, INFECT: 2, FLAG: 3 };
 const HIST_MS = 450;
@@ -39,7 +40,7 @@ export class Match {
   }
   place(p, s) { p.x = s.x; p.z = s.z; p.y = 0; p.yaw = s.yaw; p.hist.length = 0; p.grace = now() + 700; p.lastP = now(); }
   wp(p, w) { return weaponFor(w, p.eq[w]); }
-  fullAmmo(p) { p.gr = GRENADE.count; p.grCd = 0; p.grRelEnd = 0; p.kits = 1; p.healEnd = 0; p.ammo = WEAPONS.map((w, i) => this.wp(p, i).mag); p.relEnd = 0; p.cd = 0; }
+  fullAmmo(p) { p.sh = SHIELD; p.gr = GRENADE.count; p.grCd = 0; p.grRelEnd = 0; p.kits = 1; p.healEnd = 0; p.ammo = WEAPONS.map((w, i) => this.wp(p, i).mag); p.relEnd = 0; p.cd = 0; }
   startRound(r) {
     this.round = r; this.gren = []; this.phase = "count"; this.phaseEnd = now() + COUNT_T * 1000; this.kills = [0, 0]; this.caps = [0, 0]; this.flag = [null, null];
     const sp = [];
@@ -164,8 +165,8 @@ export class Match {
     }
     this.io.emit("shot", { i: p.id, w, o: [r2(o.x), r2(o.y), r2(o.z)], e: ends }, null, p.id);
     for (const h of hits.values()) {
-      const q = h.q; if (q.inv > t) continue; const dm = Math.round(h.d); q.hp = Math.max(0, q.hp - dm); this.cancelHeal(q);
-      this.io.emit("hit", { i: p.id, to: q.id, d: dm, hs: h.hs ? 1 : 0, hp: q.hp, v: wid });
+      const q = h.q; if (q.inv > t) continue; const dm = Math.round(h.d), sa = this.absorb(q, dm); this.cancelHeal(q);
+      this.io.emit("hit", { i: p.id, to: q.id, d: dm, hs: h.hs ? 1 : 0, hp: q.hp, sh: q.sh, sa, v: wid });
       if (q.hp <= 0) this.kill(q, p, h.hs, wid, dm);
     }
   }
@@ -218,6 +219,8 @@ export class Match {
     }
   }
 
+  /* aplica dano: o escudo absorve primeiro; devolve quanto o escudo absorveu */
+  absorb(q, dm) { const a = Math.min(q.sh || 0, dm); q.sh = (q.sh || 0) - a; q.hp = Math.max(0, q.hp - (dm - a)); return a; }
   cancelHeal(q) { if (q.healEnd) { q.healEnd = 0; this.io.emit("mkc", { i: q.id }, q.id); } }
   onMed(id) { const p = this.P.get(id); if (!p || this.phase !== "fight" || !p.alive || p.jailed || p.healEnd || !(p.kits > 0) || p.hp >= 100) return; p.healEnd = now() + 2000; }
   onGrenade(id, d) {
@@ -237,8 +240,8 @@ export class Match {
         if (!q.alive || q.jailed || q.gone || !ow || q.t === ow.t || q.inv > t) continue;
         const tx = q.x - c.x, ty = q.y + 1.0 - c.y, tz = q.z - c.z, dist = Math.hypot(tx, ty, tz); if (dist > GRENADE.radius) continue;
         const wl = rayCols(this.cols, c, { x: tx / dist, y: ty / dist, z: tz / dist }, dist); if (wl && wl.t < dist - .4) continue;
-        const dm = Math.round(GRENADE.dmg * (1 - .7 * dist / GRENADE.radius)); q.hp = Math.max(0, q.hp - dm); this.cancelHeal(q);
-        this.io.emit("hit", { i: ow.id, to: q.id, d: dm, hs: 0, hp: q.hp, v: "gren" }); if (q.hp <= 0) this.kill(q, ow, false, "gren", dm);
+        const dm = Math.round(GRENADE.dmg * (1 - .7 * dist / GRENADE.radius)); const sa = this.absorb(q, dm); this.cancelHeal(q);
+        this.io.emit("hit", { i: ow.id, to: q.id, d: dm, hs: 0, hp: q.hp, sh: q.sh, sa, v: "gren" }); if (q.hp <= 0) this.kill(q, ow, false, "gren", dm);
       }
     }
   }
@@ -254,7 +257,7 @@ export class Match {
   }
   jail(v) {
     const jp = JAIL_POS[v.t], idx = [...this.P.values()].filter((q) => q.jailed && q.t === v.t).length, a = idx * 1.7;
-    v.alive = true; v.hp = 100; v.jailed = true; v.respAt = 0; v.x = jp[0] + Math.cos(a) * (idx ? 1.4 : 0); v.z = jp[1] + Math.sin(a) * (idx ? 1.4 : 0); v.y = 0; v.hist.length = 0; v.grace = now() + 700;
+    v.alive = true; v.hp = 100; v.sh = SHIELD; v.jailed = true; v.respAt = 0; v.x = jp[0] + Math.cos(a) * (idx ? 1.4 : 0); v.z = jp[1] + Math.sin(a) * (idx ? 1.4 : 0); v.y = 0; v.hist.length = 0; v.grace = now() + 700;
     this.io.emit("jail", { i: v.id, x: r2(v.x), z: r2(v.z) });
   }
   tickFlag() {
