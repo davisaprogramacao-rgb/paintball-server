@@ -109,6 +109,7 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
   <button class="btn" id="bCreate">Criar Sala</button>
   <div><input id="codeIn" maxlength="4" placeholder="CÓDIGO" style="display:inline-block;width:140px;text-transform:uppercase"><button class="btn small" id="bJoin">Entrar</button></div>
   <button class="btn" id="bSearch">Procurar Partida</button>
+  <div id="acctBar" class="note" style="font-size:15px;opacity:1;margin:4px"></div>
   <button class="btn" id="bAI">🤖 Jogar contra IA</button>
   <button class="btn" id="bShop">🛒 Loja de Armas</button>
   <button class="btn small" id="bQual">⚙ Qualidade</button>
@@ -147,6 +148,18 @@ body.touch #ammo{font-size:26px}body.touch #feed{top:104px;right:auto;left:12px;
   <div id="shopTabs"></div><div id="shopGrid"></div>
   <div class="note" style="max-width:min(560px,92vw)">Cada arma tem dano, cadência, pente e alcance próprios (as barras comparam com as outras da mesma classe). Ela ocupa o slot da classe (teclas 1–4) e vale na partida online: o servidor aplica os mesmos números.</div>
   <button class="btn" id="bShopCl">Voltar</button>
+</div>
+<div id="acctPanel" class="layer center" style="z-index:27;background:#08061a;overflow-y:auto;justify-content:flex-start;padding:16px 0">
+  <h1 class="t" style="font-size:42px">SUA CONTA</h1><div class="note">Com conta, seu dinheiro e suas armas ficam salvos e você joga de qualquer aparelho.</div>
+  <div style="margin-top:10px"><button class="btn small sel" id="acTabIn">Entrar</button><button class="btn small" id="acTabNew">Criar conta</button></div>
+  <input id="acNick" maxlength="12" placeholder="APELIDO" autocomplete="username">
+  <input id="acPass" type="password" maxlength="64" placeholder="SENHA (mín. 6)" autocomplete="current-password">
+  <input id="acPass2" type="password" maxlength="64" placeholder="REPITA A SENHA" autocomplete="new-password" style="display:none">
+  <div id="acMsg" class="note" style="color:#ff8a8a;min-height:18px"></div>
+  <button class="btn" id="acGo">Entrar</button>
+  <button class="btn" id="acGuest">Jogar como visitante</button>
+  <div class="note" style="max-width:340px;margin:6px auto">Visitante guarda dinheiro e armas só neste navegador. Se criar a conta depois, o que você já tem é levado junto.</div>
+  <button class="btn small" id="acClose">Fechar</button>
 </div>
 <div id="aiPanel" class="layer center" style="z-index:26;background:#08061a;overflow-y:auto;justify-content:flex-start;padding:16px 0">
   <h1 class="t" style="font-size:42px">JOGAR CONTRA IA</h1><div class="note">Partida offline contra bots. Não precisa de servidor nem de internet.</div>
@@ -695,7 +708,8 @@ const SHOP_CLS = ['SNIPERS', 'SMGS', 'RIFLES', 'SHOTGUNS'], SHOP_BASE = ['Paint 
 const SHOP = {
   key: 'pb_shop_v1', s: { money: 1000, owned: [], equip: [null, null, null, null] },
   load() { try { const r = JSON.parse(localStorage.getItem(this.key) || 'null'); if (r && typeof r === 'object') { this.s.money = Math.max(0, Math.floor(Number(r.money)) || 0); this.s.owned = Array.isArray(r.owned) ? r.owned.filter(id => SHOP_ITEMS.some(i => i.id === id)) : []; this.s.equip = [0, 1, 2, 3].map(c => { const id = r.equip && r.equip[c]; return id && this.s.owned.includes(id) && SHOP_ITEMS.find(i => i.id === id).cls === c ? id : null; }); } else this.save(); } catch (e) {} },
-  save() { try { localStorage.setItem(this.key, JSON.stringify(this.s)); } catch (e) {} this.paint(); },
+  save() { try { localStorage.setItem(this.key, JSON.stringify(this.s)); } catch (e) {} this.paint(); if (ACCT.token) ACCT.push(); },
+  apply(r) { this.s.money = Math.max(0, Math.floor(Number(r.money)) || 0); this.s.owned = Array.isArray(r.owned) ? r.owned.filter(id => SHOP_ITEMS.some(i => i.id === id)) : []; this.s.equip = [0, 1, 2, 3].map(c => { const id = r.equip && r.equip[c]; return id && this.s.owned.includes(id) && SHOP_ITEMS.find(i => i.id === id).cls === c ? id : null; }); },
   paint() { const t = '💰 ' + this.s.money.toLocaleString('pt-BR'); for (const id of ['cash', 'menuCash', 'shopCash']) { const e = document.getElementById(id); if (e) e.textContent = t; } },
   earn(n, why) { n = Math.floor(n); if (LOCAL.on) n = Math.floor(n * LOCAL.diff.pay); else if (NET.botPay) n = Math.floor(n * NET.botPay); if (!(n > 0)) return; this.s.money += n; this.save(); if (why) toast(`+${n} 💰 ${why}`, 900); },
   has(id) { return this.s.owned.includes(id); },
@@ -1713,6 +1727,65 @@ function startVsAI() {
 }
 $('bAI').onclick = () => { renderAI(); show('aiPanel'); }; $('bAiCl').onclick = () => hide('aiPanel'); $('bAiGo').onclick = startVsAI;
 $('bQuit').onclick = () => { hide('pause'); NET.leave(); };
+
+/* ================= CONTA (apelido + senha) ================= */
+const ACCT = {
+  token: '', nick: '', timer: 0, busy: false,
+  api(path, method, body) {
+    if (!HTTP_BASE) return Promise.reject(new Error('Preencha o endereço do servidor em ⚙ Servidor (no menu).'));
+    return fetch(HTTP_BASE + path, { method, headers: { 'content-type': 'application/json', ...(this.token ? { authorization: 'Bearer ' + this.token } : {}) }, body: body ? JSON.stringify(body) : undefined })
+      .then(async r => { let d = {}; try { d = await r.json(); } catch (e) {} if (!r.ok) { const er = new Error(d.error || 'Erro ' + r.status); er.status = r.status; throw er; } return d; });
+  },
+  store() { try { if (this.token) localStorage.setItem('pb_acct', JSON.stringify({ token: this.token, nick: this.nick })); else localStorage.removeItem('pb_acct'); } catch (e) {} },
+  enter(nick, token, data) {
+    this.nick = nick; this.token = token; this.store(); SHOP.key = 'pb_shop_acct'; SHOP.apply(data); try { localStorage.setItem(SHOP.key, JSON.stringify(SHOP.s)); } catch (e) {} SHOP.paint(); this.ui();
+    try { localStorage.setItem('pb_nick', nick); } catch (e) {}
+  },
+  leave() {
+    clearTimeout(this.timer); if (this.token) this.api('/api/logout', 'POST', {}).catch(() => {}); this.token = ''; this.nick = ''; this.store(); SHOP.key = 'pb_shop_v1'; SHOP.s = { money: 1000, owned: [], equip: [null, null, null, null] }; SHOP.load(); SHOP.paint(); this.ui(); $('nick').value = ''; if (NET.on && NET.ready) NET.track();
+  },
+  push() { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 1200); },
+  async flush() {
+    if (!this.token) return; try { const r = await this.api('/api/save', 'POST', { data: SHOP.s }); if (r.rejected) { SHOP.apply(r.data); try { localStorage.setItem(SHOP.key, JSON.stringify(SHOP.s)); } catch (e) {} SHOP.paint(); toast('O servidor corrigiu seu saldo/armas', 2500); } } catch (e) { if (e.status === 401) { toast('Sessão expirada: entre na conta de novo', 3000); this.token = ''; this.store(); SHOP.key = 'pb_shop_v1'; SHOP.load(); SHOP.paint(); this.ui(); } }
+  },
+  ui() {
+    const n = $('nick'), bar = $('acctBar'); bar.textContent = '';
+    if (this.token) { n.value = this.nick; n.readOnly = true; const sp = document.createElement('span'); sp.textContent = '👤 ' + this.nick + ' · conta salva  '; const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'Sair'; b.onclick = () => { this.leave(); }; bar.append(sp, b); }
+    else { n.readOnly = false; const sp = document.createElement('span'); sp.textContent = '👤 Visitante  '; const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'Entrar / Criar conta'; b.onclick = () => ACCT.open(); bar.append(sp, b); }
+  },
+  mode: 'in',
+  open() { this.setMode(this.mode); $('acMsg').textContent = ''; show('acctPanel'); },
+  setMode(m) {
+    this.mode = m; $('acTabIn').classList.toggle('sel', m === 'in'); $('acTabNew').classList.toggle('sel', m === 'new'); $('acPass2').style.display = m === 'new' ? 'block' : 'none'; $('acGo').textContent = m === 'new' ? 'Criar conta' : 'Entrar';
+    $('acPass').autocomplete = m === 'new' ? 'new-password' : 'current-password'; $('acMsg').textContent = '';
+  },
+  async submit() {
+    if (this.busy) return; const nick = clean($('acNick').value), pass = $('acPass').value, msg = t => { $('acMsg').textContent = t; };
+    if (!nick) return msg('Digite um apelido.');
+    if (pass.length < 6) return msg('A senha é obrigatória (mínimo 6 caracteres).');
+    if (this.mode === 'new' && pass !== $('acPass2').value) return msg('As senhas não são iguais.');
+    this.busy = true; $('acGo').disabled = true; msg('Aguarde…');
+    try {
+      const r = this.mode === 'new' ? await this.api('/api/register', 'POST', { nick, pass, data: SHOP.s }) : await this.api('/api/login', 'POST', { nick, pass });
+      this.token = ''; this.enter(r.nick, r.token, r.data); $('acPass').value = $('acPass2').value = ''; hide('acctPanel'); try { localStorage.setItem('pb_guest', '1'); } catch (e) {} toast(this.mode === 'new' ? 'Conta criada!' : 'Bem-vindo, ' + r.nick + '!', 2200);
+    } catch (e) { msg(e.message === 'Failed to fetch' ? 'Não consegui falar com o servidor.' : e.message); }
+    this.busy = false; $('acGo').disabled = false;
+  },
+  async boot() {
+    let r = null; try { r = JSON.parse(localStorage.getItem('pb_acct') || 'null'); } catch (e) {}
+    if (r && typeof r.token === 'string' && /^[0-9a-f]{48}$/.test(r.token) && r.nick) {
+      this.token = r.token; this.nick = r.nick; SHOP.key = 'pb_shop_acct'; SHOP.load(); SHOP.paint(); this.ui();
+      try { const d = await this.api('/api/me', 'GET'); SHOP.apply(d.data); try { localStorage.setItem(SHOP.key, JSON.stringify(SHOP.s)); } catch (e) {} SHOP.paint(); this.nick = d.nick; this.ui(); }
+      catch (e) { if (e.status === 401) { this.token = ''; this.nick = ''; this.store(); SHOP.key = 'pb_shop_v1'; SHOP.s = { money: 1000, owned: [], equip: [null, null, null, null] }; SHOP.load(); SHOP.paint(); this.ui(); toast('Sessão expirada: entre na conta de novo', 3000); } }
+    } else {
+      this.ui(); let seen = '1'; try { seen = localStorage.getItem('pb_guest'); } catch (e) {} if (!seen) this.open();
+    }
+  },
+};
+$('acTabIn').onclick = () => ACCT.setMode('in'); $('acTabNew').onclick = () => ACCT.setMode('new'); $('acGo').onclick = () => ACCT.submit();
+$('acPass').addEventListener('keydown', e => { if (e.key === 'Enter') ACCT.submit(); }); $('acPass2').addEventListener('keydown', e => { if (e.key === 'Enter') ACCT.submit(); });
+$('acGuest').onclick = () => { try { localStorage.setItem('pb_guest', '1'); } catch (e) {} hide('acctPanel'); }; $('acClose').onclick = () => hide('acctPanel');
+ACCT.boot();
 
 applyQuality(qIdx, false);
 setTimeout(() => { try { shopMakeThumbs(); } catch (e) {} }, 2500);
