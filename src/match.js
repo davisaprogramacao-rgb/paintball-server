@@ -26,6 +26,7 @@ export class Match {
     this.P = new Map();
     for (const r of cfg.roster) this.P.set(r.id, { eq: [0, 1, 2, 3].map((i) => { const v = Array.isArray(r.e) ? r.e[i] : null; return typeof v === 'string' && SHOP_STATS[v] && SHOP_STATS[v].cls === i ? v : null; }), bot: !!r.bot, id: r.id, n: r.n, t0: r.t, t: r.t, j: r.j, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, w: 2, vx: 0, vz: 0, ground: 1, hp: 100, alive: true, jailed: false, ammo: [], relEnd: 0, cd: 0, inv: 0, lastP: 0, grace: 0, lastFix: 0, hist: [], respAt: 0, k: 0, d: 0, hs: 0, cap: 0, out: false, outAt: 0, carry: -1 });
     for (const p of this.P.values()) if (p.bot) { this.hasBots = true; p.w = [2, 2, 2, 1, 1, 3, 0][Math.floor(Math.random() * 7)]; p.dmgMul = this.D ? this.D.dmg : 1; this.resetBot(p); }
+    for (const t of [0, 1]) [...this.P.values()].filter((p) => p.bot && p.t0 === t).forEach((p, i) => { p.role = i % 3 === 1 ? "def" : "atk"; }); // Barra Bandeira: quem ataca e quem defende
     this.score = [0, 0]; this.round = 0; this.phase = "idle"; this.phaseEnd = 0; this.kills = [0, 0]; this.caps = [0, 0]; this.flag = [null, null]; // flag[t] = id de quem carrega a bandeira do time t (ou null)
     this.over = false; this.totalKills = [0, 0]; this.totalCaps = [0, 0]; this.gren = []; this.gid = 0;
   }
@@ -191,14 +192,25 @@ export class Match {
     if (b.losT <= 0) { b.losT = .12 + Math.random() * .08; vis = null; bd = 1e9; for (const e of enemies) { const d = Math.hypot(e.x - p.x, e.z - p.z); if (d < D.sight && d < bd && this.los(eye, e)) { vis = e; bd = d; } } b.vis = vis; }
     if (vis) { if (b.tgt !== vis) { b.tgt = vis; b.reactT = D.react * (.7 + Math.random() * .6); } b.seen = 0; b.last = { x: vis.x, z: vis.z }; } else { b.seen += dt; if (b.seen > 3) b.tgt = null; }
     let want = p.yaw; if (vis) { want = Math.atan2(-(vis.x - p.x), -(vis.z - p.z)); p.pitch = lerp(p.pitch, Math.atan2(1.1 - 1.55, bd), .2); }
+    let obj = null; // Barra Bandeira: objetivo da IA (levar a bandeira pra casa / perseguir quem roubou a nossa / roubar a deles)
+    if (this.gm === GM.FLAG) {
+      const car = this.flag[p.t] != null ? this.P.get(this.flag[p.t]) : null;
+      if (p.carry >= 0) obj = { x: FLAG_POS[p.t][0], z: FLAG_POS[p.t][1], carry: 1 };
+      else if (car && car.alive && car.t !== p.t) obj = { x: car.x, z: car.z };
+      else if (p.role !== "def") obj = { x: FLAG_POS[1 - p.t][0], z: FLAG_POS[1 - p.t][1] };
+    }
     let mx = 0, mz = 0, moving = false;
-    if (vis) {
+    if (vis && !(obj && (obj.carry || bd > 9))) {
       const dx = vis.x - p.x, dz = vis.z - p.z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d, pref = [28, 11, 16, 6][p.w], fwd = d > pref * 1.25 ? 1 : d < pref * .6 ? -1 : 0;
       b.strafeT -= dt; if (b.strafeT <= 0) { b.strafe = Math.random() < .15 ? 0 : (Math.random() < .5 ? -1 : 1); b.strafeT = .6 + Math.random() * 1.4; }
       mx = nx * fwd - nz * b.strafe; mz = nz * fwd + nx * b.strafe;
+    } else if (obj) {
+      const dx = obj.x - p.x, dz = obj.z - p.z, d = Math.hypot(dx, dz) || 1; mx = dx / d; mz = dz / d;
+      if (vis) { b.strafeT -= dt; if (b.strafeT <= 0) { b.strafe = Math.random() < .3 ? 0 : (Math.random() < .5 ? -1 : 1); b.strafeT = .5 + Math.random() * 1.1; } if (!obj.carry || d > 4) { const sx = -mz * b.strafe * .45, sz = mx * b.strafe * .45; mx += sx; mz += sz; } }
+      else want = Math.atan2(-mx, -mz);
     } else {
       b.goalT -= dt; const tg = b.tgt && b.last ? b.last : b.goal;
-      if (!tg || b.goalT <= 0 || Math.hypot(tg.x - p.x, tg.z - p.z) < 1.6) { const fz = p.t === 0 ? 1 : -1; b.goal = Math.random() < .65 ? { x: rnd(-24, 24), z: fz * rnd(-4, 26) } : { x: rnd(-26, 26), z: rnd(-26, 26) }; b.goalT = 5 + Math.random() * 5; if (b.tgt && b.seen > 1.5) b.tgt = null; }
+      if (!tg || b.goalT <= 0 || Math.hypot(tg.x - p.x, tg.z - p.z) < 1.6) { const fz = p.t === 0 ? 1 : -1; b.goal = this.gm === GM.FLAG && p.role === "def" ? { x: clamp(FLAG_POS[p.t][0] + rnd(-9, 9), -26, 26), z: clamp(FLAG_POS[p.t][1] + (p.t === 0 ? 1 : -1) * rnd(0, 7), -27, 27) } : Math.random() < .65 ? { x: rnd(-24, 24), z: fz * rnd(-4, 26) } : { x: rnd(-26, 26), z: rnd(-26, 26) }; b.goalT = 5 + Math.random() * 5; if (b.tgt && b.seen > 1.5) b.tgt = null; }
       const g = b.tgt && b.last ? b.last : b.goal, dx = g.x - p.x, dz = g.z - p.z, d = Math.hypot(dx, dz) || 1; mx = dx / d; mz = dz / d; want = Math.atan2(-mx, -mz);
     }
     if (b.detourT > 0) { b.detourT -= dt; const q = mx; mx = -mz * b.detour; mz = q * b.detour; }
